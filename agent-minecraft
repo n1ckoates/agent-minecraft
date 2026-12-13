@@ -5,4 +5,4 @@ dist="$root/build/install/agent-minecraft"
 if [ ! -f "$dist/mod/agent-minecraft-mod.jar" ]; then
     (cd "$root" && ./gradlew -q installDist) >&2
 fi
-exec java "-Dagent.root=$root" -cp "$dist/lib/*" dev.agentmc.Main "$@"
+exec java -Djava.awt.headless=true "-Dagent.root=$root" -cp "$dist/lib/*" dev.agentmc.Main "$@"

@@ -25,11 +25,16 @@ public final class Main {
               wait item ID                         match a hotbar item or item model
               wait chat TEXT | wait effect ID      match recent chat or a rendered post effect
               wait world ID | wait screen NAME     match dimension or GUI class
+              batch [--bail] "cmd" ...           in-client steps, or JSON arrays via stdin
+              keydown KEY | keyup KEY              hold/release forward, back, left, right,
+                                                   jump, sprint, sneak, use, attack (keyup all)
               command 'example args'               send a server command
               look YAW PITCH | slot 1-9            aim in degrees or select a hotbar slot
               move forward|back|left|right|jump N  press for 1–400 ticks
               use [--capture FILE.png --ticks N]   right-click, optionally capture after N ticks
               attack                               left-click once
+              record start FILE.mp4|FILE.webm [--fps 1-60] [--contact-sheet]
+              record stop                          finalize video and optional PNG summary
               screenshot FILE.png                  save the actual game framebuffer
               close                                quit this client
             Default session is "default". Actions use the foreground game state of that session.
@@ -66,6 +71,11 @@ public final class Main {
             if (foreground) a.remove(1);
             Main cli = new Main(name);
             JsonObject result = cli.run(a);
+            if (result.has("results")) {
+                System.out.println(result.get("results"));
+                if (!result.get("ok").getAsBoolean()) System.exit(1);
+                return;
+            }
             System.out.println(result);
             if (foreground) {
                 Process client = cli.launched;
@@ -128,39 +138,22 @@ public final class Main {
                         HELP);
                 if (!a.get(1).equals("ticks")) return await(a.get(1), n == 2 ? "" : a.get(2));
             }
-            case "command" -> {
-                check(n >= 2, HELP);
-                String command = String.join(" ", a.subList(1, n)).replaceFirst("^/", "");
-                check(
-                        !command.isBlank()
-                                && command.length() <= 256
-                                && command.chars().noneMatch(Character::isISOControl),
-                        "Invalid command");
-                return request(List.of(op, command));
+            case "record" -> {
+                String binary = Recording.ffmpeg(ROOT);
+                if (n == 2 && a.get(1).equals("stop")) {
+                    var result = request(a);
+                    Recording.finish(result, session, binary);
+                    return result;
+                }
+                return request(Recording.parse(a).start(binary));
             }
-            case "use", "screenshot" -> {
-                if (op.equals("use") && n == 1) return request(a);
-                boolean timed = op.equals("use");
-                check(
-                        timed
-                                ? n == 5
-                                        && a.get(1).equals("--capture")
-                                        && a.get(3).equals("--ticks")
-                                : n == 2,
-                        HELP);
-                Path destination = Path.of(a.get(timed ? 2 : 1)).toAbsolutePath().normalize();
-                check(destination.toString().endsWith(".png"), "Expected a .png file");
-                Files.createDirectories(destination.getParent());
-                JsonObject result = request(timed ? List.of(op, a.get(4)) : List.of(op));
-                String file = result.remove("file").getAsString();
-                check(file.matches("frame-[0-9]+[.]png"), "Unexpected screenshot path");
-                Files.move(session.resolve(file), destination, StandardCopyOption.REPLACE_EXISTING);
-                result.addProperty("path", destination.toString());
-                return result;
+            case "batch" -> {
+                Batch batch = Batch.parse(a.subList(1, n), System.in);
+                JsonObject reply = request(batch.wire());
+                batch.publish(reply, session);
+                return reply;
             }
-            case "look", "move" -> check(n == 3, HELP);
-            case "slot" -> check(n == 2, HELP);
-            case "snapshot", "attack" -> check(n == 1, HELP);
+            case "snapshot" -> check(n == 1, HELP);
             case "close" -> {
                 check(n == 1, HELP);
                 var pid = process();
@@ -168,39 +161,14 @@ public final class Main {
                 if (pid.isPresent()) pid.get().onExit().get(20, TimeUnit.SECONDS);
                 return result;
             }
-            default -> throw new IllegalArgumentException(HELP);
+            default -> {
+                Batch.Step step = Batch.step(a);
+                JsonObject result = request(step.args());
+                step.publish(result, session);
+                return result;
+            }
         }
         return request(a);
-    }
-
-    static boolean matches(JsonObject state, String kind, String value) {
-        return switch (kind) {
-            case "ready", "menu" -> state.get(kind).getAsBoolean();
-            case "item" ->
-                    state.getAsJsonArray("hotbar").asList().stream()
-                            .map(JsonElement::getAsJsonObject)
-                            .anyMatch(
-                                    i ->
-                                            List.of("model", "item").stream()
-                                                    .anyMatch(
-                                                            k ->
-                                                                    i.has(k)
-                                                                            && i.get(k)
-                                                                                    .getAsString()
-                                                                                    .equals(
-                                                                                            value)));
-            case "chat", "effect" ->
-                    state.getAsJsonArray(kind.equals("chat") ? "chat" : "effects").asList().stream()
-                            .anyMatch(
-                                    x ->
-                                            kind.equals("chat")
-                                                    ? x.getAsString().contains(value)
-                                                    : x.getAsString().equals(value));
-            default ->
-                    state.has(kind)
-                            && !state.get(kind).isJsonNull()
-                            && state.get(kind).getAsString().equals(value);
-        };
     }
 
     private JsonObject await(String kind, String value) throws Exception {
@@ -212,7 +180,7 @@ public final class Main {
                 continue;
             }
             s = request(List.of("snapshot"));
-            if (matches(s, kind, value)) return s;
+            if (Condition.matches(s, kind, value)) return s;
             if (kind.equals("ready") && s.get("screen").toString().contains("DisconnectedScreen"))
                 break;
             Thread.sleep(125);
@@ -294,6 +262,7 @@ public final class Main {
                                     Path.of(System.getProperty("java.home"), "bin", "java")
                                             .toString(),
                                     "-Xmx2500M",
+                                    "-Dagent.ffmpeg=" + Recording.ffmpeg(ROOT),
                                     "-Dagent.socket=" + socket));
             args.addAll(runtime.jvmArgs());
             args.addAll(
@@ -366,7 +335,7 @@ public final class Main {
                     new FutureTask<>(
                             () -> new BufferedReader(Channels.newReader(ch, UTF_8)).readLine());
             Thread.startVirtualThread(line);
-            String raw = line.get(35, TimeUnit.SECONDS);
+            String raw = line.get(args.getFirst().equals("batch") ? 140 : 40, TimeUnit.SECONDS);
             if (raw == null) throw new IOException("Client closed the connection. See " + log);
             JsonObject response = JsonParser.parseString(raw).getAsJsonObject();
             if (response.has("error")) throw new IOException(response.get("error").getAsString());

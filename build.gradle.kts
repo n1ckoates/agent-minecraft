@@ -16,7 +16,9 @@ dependencies {
 tasks.test { useJUnitPlatform() }
 
 // Compile against the same official JARs as the local game, without bundling them.
+sourceSets.main { java.srcDir("src/shared/java") }
 val mod by sourceSets.creating {
+    java.srcDir("src/shared/java")
     compileClasspath += files(".runtime/client.jar") +
         fileTree(".runtime/libraries") { include("**/*.jar") } +
         fileTree(".runtime/fabric") { include("**/*.jar") }

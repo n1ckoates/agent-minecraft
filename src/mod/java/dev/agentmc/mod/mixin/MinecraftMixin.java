@@ -26,4 +26,15 @@ abstract class MinecraftMixin {
     private void agentMinecraftTick(CallbackInfo ci) {
         Bridge.tick((Minecraft) (Object) this, this::startUseItem, this::startAttack);
     }
+
+    @Inject(
+            method = "renderFrame",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lcom/mojang/renderpearl/api/commands/CommandEncoder;submit()V"))
+    private void agentMinecraftFrame(boolean renderLevel, CallbackInfo ci) {
+        Bridge.render((Minecraft) (Object) this);
+    }
 }

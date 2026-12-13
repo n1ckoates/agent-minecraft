@@ -43,15 +43,15 @@ class MainTest {
                                  "hotbar":[{"slot":3,"item":"minecraft:stick","model":"demo:torch"},{"slot":4,"item":"minecraft:sand"}]}
                                 """)
                         .getAsJsonObject();
-        assertTrue(Main.matches(state, "ready", ""));
-        assertFalse(Main.matches(state, "menu", ""));
-        assertTrue(Main.matches(state, "world", "demo:house"));
-        assertFalse(Main.matches(state, "screen", "null"));
-        assertTrue(Main.matches(state, "chat", "home"));
-        assertFalse(Main.matches(state, "effect", "light"));
-        assertTrue(Main.matches(state, "effect", "demo:light"));
-        assertTrue(Main.matches(state, "item", "demo:torch"));
-        assertTrue(Main.matches(state, "item", "minecraft:sand"));
-        assertFalse(Main.matches(state, "item", "demo:camera"));
+        assertTrue(Condition.matches(state, "ready", ""));
+        assertFalse(Condition.matches(state, "menu", ""));
+        assertTrue(Condition.matches(state, "world", "demo:house"));
+        assertFalse(Condition.matches(state, "screen", "null"));
+        assertTrue(Condition.matches(state, "chat", "home"));
+        assertFalse(Condition.matches(state, "effect", "light"));
+        assertTrue(Condition.matches(state, "effect", "demo:light"));
+        assertTrue(Condition.matches(state, "item", "demo:torch"));
+        assertTrue(Condition.matches(state, "item", "minecraft:sand"));
+        assertFalse(Condition.matches(state, "item", "demo:camera"));
     }
 }
