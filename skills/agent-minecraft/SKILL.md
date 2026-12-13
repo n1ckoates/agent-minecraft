@@ -1,6 +1,6 @@
 ---
 name: agent-minecraft
-description: Launch and control real Minecraft Java Edition 26.4 clients for manual development checks. Use for playtesting a local server or Paper plugin, inspecting per-player visibility, checking a server resource pack or shader, verifying a multiplayer flow, or capturing actual in-game screenshots.
+description: Launch and control real Minecraft Java Edition 26.4 clients for manual development checks. Use for playtesting a local server or Paper plugin, inspecting per-player visibility, checking a server resource pack or shader, verifying a multiplayer flow, capturing screenshots or video, or reproducing timed input sequences.
 ---
 
 # Agent Minecraft
@@ -38,6 +38,22 @@ agent-minecraft --session scout screenshot build/scout.png
 - Inspect PNGs with an image viewer. For multiplayer, compare snapshots from different sessions and check entity profiles and equipment. A tracked entity can be behind a wall. The `visible` field checks line of sight and invisibility, ignoring camera direction. A shader can still show a frozen image after the entity disappears.
 - A failed wait or absent field deserves a snapshot, screenshot and session log check. Check `entitiesOmitted` before claiming an entity never arrived. Report the actions taken, specific observations, and what remains unverified.
 
+## Time actions and capture video
+
+Send short scripts as a single in-client batch. Each step returns JSON with its client tick. Instant actions share a tick, so insert waits for movement, aim updates and rendering. Use `--bail` to stop on the first synchronous failure. Check individual results and exit status.
+
+```sh
+agent-minecraft --session scout record start build/jump.mp4 --contact-sheet
+agent-minecraft --session scout batch --bail \
+  "keydown forward" "wait ticks 4" "keydown jump" "wait ticks 3" \
+  "screenshot build/jump.png" "snapshot" "keyup jump" "keyup forward"
+agent-minecraft --session scout record stop
+```
+
+- Keep `record` and lifecycle commands outside batches. For generated sequences pipe JSON, e.g. `echo '[["use"],["wait","ticks",15],["snapshot"]]' | agent-minecraft --session scout batch --bail`. Limit batches to 256 steps and two minutes.
+- Standalone `keydown` persists across calls. A batch releases keys it newly held. Inspect `heldKeys` or call `keyup all` if needed.
+- Recording needs FFmpeg. Use MP4 or WebM and optionally `--fps 1` through `--fps 60` (default 30). Keep window dimensions fixed. Recordings are silent. Compare `capturedFrames` with `frames` to detect repeated frames. Inspect the timestamped contact sheet first, then check the clip for fast events.
+
 ## Finish
 
-Run `agent-minecraft --session scout close` for every client you launched, even after failures. Collect foreground command exits. Stop only the disposable server you started. Keep game data, screenshots and logs local unless sharing is authorized.
+Always run `record stop` if you started recording, even when a batch fails. Run `agent-minecraft --session scout close` for every client you launched, even after failures. Collect foreground command exits. Stop only the disposable server you started. Keep game data, screenshots and logs local unless sharing is authorized.

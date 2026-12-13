@@ -13,13 +13,20 @@ Tested on Apple Silicon macOS with JDK 25 and a graphical desktop. Use a license
 ./agent-minecraft --help
 ```
 
-To make the CLI and [agent skill](skills/agent-minecraft/SKILL.md) available to other projects, run the following from the checkout with `~/.local/bin` on PATH. Skip the final line for a client you don't use. Existing installations should be checked before linking.
+For a global CLI, link the repository launcher from a directory on PATH.
 
 ```sh
-mkdir -p ~/.local/bin ~/.codex/skills ~/.claude/skills
+mkdir -p ~/.local/bin
 ln -s "$PWD/agent-minecraft" ~/.local/bin/agent-minecraft
-ln -s "$PWD/skills/agent-minecraft" ~/.codex/skills/agent-minecraft
-ln -s "$PWD/skills/agent-minecraft" ~/.claude/skills/agent-minecraft
+```
+
+The [agent skill](skills/agent-minecraft/SKILL.md) can be linked independently in each project. Run the relevant commands from the consuming project, adjusting the checkout path as needed.
+
+```sh
+skill="$HOME/Developer/agent-minecraft/skills/agent-minecraft"
+mkdir -p .agents/skills .claude/skills
+ln -s "$skill" .agents/skills/agent-minecraft
+ln -s "$skill" .claude/skills/agent-minecraft
 ```
 
 Open a new agent session and ask it to use the agent-minecraft skill. The links follow changes in this checkout. After changing Java or mod code, rerun `./gradlew test installDist` and relaunch clients.
@@ -53,7 +60,7 @@ For multiple players, give each a different session and player name. Sessions ha
 
 ## Commands
 
-Prefix each command with `agent-minecraft [--session NAME]`. Commands emit one JSON object on stdout, except help. Failures exit nonzero and report an error on stderr. Paths resolve from the caller's directory. Screenshot files at the requested path are replaced.
+Prefix each command with `agent-minecraft [--session NAME]`. Commands emit JSON on stdout, except help. Failures exit nonzero. Check stderr and individual batch results. Paths resolve from the caller's directory. Screenshot files at the requested path are replaced.
 
 | Command | Behavior |
 | --- | --- |
@@ -69,11 +76,53 @@ Prefix each command with `agent-minecraft [--session NAME]`. Commands emit one J
 | `command 'example start'` | Send a server command. A leading slash is optional. Normal permission checks apply. |
 | `look YAW PITCH` | Set absolute angles in degrees. Yaw 0 faces south, 180 north, positive pitch looks down. |
 | `slot N` | Select hotbar slot 1–9. Empty slots are omitted from snapshots. |
+| `batch [--bail] "step" ...` | Execute a sequence in the game. Accepts JSON on stdin when steps are omitted. |
+| `keydown KEY`, `keyup KEY` | Hold or release forward, back, left, right, jump, sprint, sneak, use or attack. Use `keyup all` to release all held controls. |
 | `move DIRECTION N` | Hold forward, back, left, right or jump for 1–400 ticks. Momentum can carry the player farther. |
 | `use`, `attack` | Invoke one normal right- or left-click action. Confirm outcomes through state or pixels. |
 | `use --capture PATH.png --ticks N` | Right-click and request a framebuffer capture 1–400 client ticks later in the same invocation. |
 | `screenshot PATH.png` | Capture the real game framebuffer with HUD and post effects. |
+| `record start FILE [--fps N] [--contact-sheet]` | Begin background video capture to an MP4 or WebM. |
+| `record stop` | Finalize the current session's video and optional PNG summary. |
 | `close` | Quit the session and wait for the client process to exit. |
+
+## Tick-timed batches
+
+To take a screenshot in midair, keep forward held as jump begins. Use explicit waits where the game needs to advance.
+
+```sh
+agent-minecraft --session scout batch --bail \
+  "keydown forward" "wait ticks 4" "keydown jump" \
+  "wait ticks 3" "screenshot build/jump.png" "snapshot" \
+  "keyup jump" "keyup forward"
+```
+
+Alternatively pipe an array of argument arrays. This captures the frame 15 ticks after a right-click and returns state from that same tick.
+
+```sh
+echo '[["use"],["wait","ticks",15],["screenshot","build/shot.png"],["snapshot"]]' |
+  agent-minecraft --session scout batch --json --bail
+```
+
+- The CLI sends a whole batch to the game in one request. Consecutive instantaneous actions share a client tick. Use `wait ticks`, a state condition, or a timed action to advance. After changing aim or selecting an item, allow a tick for the game to update targeting. Wait for the server's response when necessary.
+- Batchable commands are `keydown`, `keyup`, `move`, `slot`, `look`, `use`, `attack`, `command`, `wait`, `snapshot` and `screenshot`. Use JSON arrays for complex arguments. Each session processes one request at a time. Keep recording start and stop outside the batch.
+- Standalone keys stay down across CLI calls. Batches release newly held keys on completion. In-game errors and loss of player control release held inputs. Check `snapshot.heldKeys` or call `keyup all` to reset. Pressing and releasing a movement key in the same tick gives the game no time to move.
+- Each result carries its client tick. Batches always return an ordered JSON array, including when `--json` is omitted. Syntax errors can reject the whole request. Runtime errors appear in the array and cause a nonzero exit. By default later steps still run. `--bail` stops on the first synchronous execution failure. PNG encoding finishes asynchronously, so a late file error cannot cancel actions already issued.
+- Limit each batch to 256 steps and two minutes. Each state wait has a 60-second limit. At most four screenshot reads may be outstanding. Use recording for dense sequences.
+
+## Recording
+
+```sh
+agent-minecraft --session scout record start build/demo.mp4 --fps 30 --contact-sheet
+agent-minecraft --session scout batch "move forward 20" "look 90 0" "wait ticks 15"
+agent-minecraft --session scout record stop
+```
+
+Use a working FFmpeg with libx264 for MP4 or libvpx for WebM. The tool checks the absolute path in `AGENT_MINECRAFT_FFMPEG`, then the checkout's `.runtime/bin/ffmpeg`, then PATH. Set the override before launching the client and keep it set for subsequent commands. Only recording needs FFmpeg.
+
+The client captures the game framebuffer including HUD and shaders. Recording is silent, defaults to 30 fps and accepts 1–60 fps. Leave the window size fixed. Stop before closing. The completed video replaces the requested path at stop. `frames` counts output frames, `capturedFrames` counts actual game samples. Under load the encoder repeats frames to preserve elapsed time. A higher output rate cannot restore missing motion.
+
+With `--contact-sheet`, stop also produces `build/demo-contact.png` in this example. The sheet samples up to eight times per second and picks up to 18 timestamped thumbnails based on visual changes. Inspect the clip or request a timed screenshot for events shorter than the sampling interval.
 
 ## Reading results
 
