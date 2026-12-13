@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+root=$(cd "$(dirname "$(realpath "$0")")" && pwd -P)
+jar="$root/build/libs/mcpreview.jar"
+if [ ! -f "$jar" ] || [ ! -f "$root/.runtime/client.jar" ]; then
+    (cd "$root" && ./gradlew -q installDist) >&2
+fi
+exec java -Djava.awt.headless=true "-Dpreview.root=$root" -cp "$jar:$root/.runtime/client.jar:$root/.runtime/libraries/*" dev.mcpreview.Main "$@"
