@@ -18,7 +18,8 @@ public final class Main {
             """
             agent-minecraft [--session NAME] COMMAND
               install                              fetch Minecraft 26.4 and Fabric
-              launch [--foreground] [--player NAME] open a dedicated local client
+              launch [--foreground] [--headed] [--player NAME]
+                                                   default to a hidden client window
               connect 127.0.0.1[:PORT]             join a trusted offline server, accept its packs
               snapshot                             inspect player, entities, effects, chat and HUD
               wait menu | wait ready | wait ticks N wait for startup, play or 1–400 ticks
@@ -37,11 +38,11 @@ public final class Main {
               record stop                          finalize video and optional PNG summary
               screenshot FILE.png                  save the actual game framebuffer
               close                                quit this client
-            Default session is "default". Actions use the foreground game state of that session.
+            Default session is "default". --foreground keeps the launcher process running.
             """;
     private static final Path ROOT =
             Path.of(System.getProperty("agent.root", ".")).toAbsolutePath().normalize();
-    private Process launched;
+    private Process foregroundClient;
     private final Path session, socket, log;
 
     Main(String name) {
@@ -64,11 +65,6 @@ public final class Main {
                 System.out.print(HELP);
                 return;
             }
-            boolean foreground =
-                    a.getFirst().equals("launch")
-                            && a.size() > 1
-                            && a.get(1).equals("--foreground");
-            if (foreground) a.remove(1);
             Main cli = new Main(name);
             JsonObject result = cli.run(a);
             if (result.has("results")) {
@@ -77,8 +73,8 @@ public final class Main {
                 return;
             }
             System.out.println(result);
-            if (foreground) {
-                Process client = cli.launched;
+            if (cli.foregroundClient != null) {
+                Process client = cli.foregroundClient;
                 var hook = new Thread(client::destroy);
                 Runtime.getRuntime().addShutdownHook(hook);
                 try {
@@ -119,8 +115,7 @@ public final class Main {
                 return ok();
             }
             case "launch" -> {
-                check(n == 1 || n == 3 && a.get(1).equals("--player"), HELP);
-                return launch(n == 1 ? "AgentMC" : a.get(2));
+                return launch(Launch.parse(a));
             }
             case "connect" -> {
                 check(n == 2, HELP);
@@ -214,8 +209,28 @@ public final class Main {
                                         .orElse(false));
     }
 
-    private JsonObject launch(String player) throws Exception {
-        check(player.matches("[a-zA-Z0-9_]{1,16}"), "Invalid player name");
+    record Launch(String player, boolean foreground, boolean headed) {
+        static Launch parse(List<String> args) {
+            String player = null;
+            boolean foreground = false, headed = false;
+            for (int i = 1; i < args.size(); i++) {
+                switch (args.get(i)) {
+                    case "--foreground" -> foreground = true;
+                    case "--headed" -> headed = true;
+                    case "--player" -> {
+                        check(player == null && i + 1 < args.size(), HELP);
+                        player = args.get(++i);
+                        check(player.matches("[a-zA-Z0-9_]{1,16}"), "Invalid player name");
+                    }
+                    default -> throw new IllegalArgumentException(HELP);
+                }
+            }
+            return new Launch(player == null ? "AgentMC" : player, foreground, headed);
+        }
+    }
+
+    private JsonObject launch(Launch options) throws Exception {
+        String player = options.player();
         check(
                 socket.toString().getBytes(UTF_8).length < 104,
                 "Checkout path too long for Unix socket. Use a shorter path or session name.");
@@ -264,6 +279,10 @@ public final class Main {
                                     "-Xmx2500M",
                                     "-Dagent.ffmpeg=" + Recording.ffmpeg(ROOT),
                                     "-Dagent.socket=" + socket));
+            if (!options.headed()) {
+                args.add("-Dagent.hidden=true");
+                args.add("-Dapple.awt.UIElement=true");
+            }
             args.addAll(runtime.jvmArgs());
             args.addAll(
                     List.of(
@@ -293,14 +312,19 @@ public final class Main {
                             "960",
                             "--height",
                             "540"));
+            var builder = new ProcessBuilder(args);
+            if (!options.headed()) {
+                // Keep SDL from activating the client app on macOS before the first render.
+                builder.environment().put("SDL_MAC_BACKGROUND_APP", "1");
+                builder.environment().put("SDL_WINDOW_ACTIVATE_WHEN_SHOWN", "0");
+            }
             Process p =
-                    new ProcessBuilder(args)
-                            .directory(game.toFile())
+                    builder.directory(game.toFile())
                             .redirectInput(new File("/dev/null"))
                             .redirectErrorStream(true)
                             .redirectOutput(log.toFile())
                             .start();
-            launched = p;
+            if (options.foreground()) foregroundClient = p;
             Files.writeString(
                     session.resolve("pid"), p.pid() + " " + p.info().startInstant().orElseThrow());
             long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(100);

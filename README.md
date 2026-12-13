@@ -33,7 +33,7 @@ Open a new agent session and ask it to use the agent-minecraft skill. The links 
 
 ## First session
 
-Keep this command running in one terminal or persistent agent tool call. A real game window opens. The launcher prints a snapshot once the title screen is ready.
+Keep this command running in one terminal or persistent agent tool call. The game runs with its window hidden by default. The launcher prints a snapshot once the title screen is ready.
 
 ```sh
 agent-minecraft --session scout launch --foreground --player Scout
@@ -56,6 +56,8 @@ agent-minecraft --session scout close
 
 The CLI accepts only localhost or 127.0.0.1 and always connects over IPv4 loopback. Use a **trusted offline-mode development server bound to loopback**. This client uses the game's offline developer mode and automatically accepts server-supplied resource packs. Packs can download from external URLs. The tool never reads launcher accounts or manages a server. Leave production authentication and worlds alone.
 
+Add `--headed` to watch the session in a visible window. The independent `--foreground` flag keeps the launcher running and works in either mode. Hidden sessions still use a graphical desktop and a GPU. The client leaves its SDL window hidden while Minecraft renders normally to the framebuffer. Check `windowHidden` and `windowFocused` in a snapshot to verify the actual window state.
+
 For multiple players, give each a different session and player name. Sessions have separate game directories, options and logs. Reusing a session reuses those files. The default session is `default` and the default player is `AgentMC`. Omitting `--foreground` returns once the title screen is ready. Some agent hosts terminate descendants when a command exits, so prefer foreground mode in agent sessions.
 
 ## Commands
@@ -65,7 +67,7 @@ Prefix each command with `agent-minecraft [--session NAME]`. Commands emit JSON 
 | Command | Behavior |
 | --- | --- |
 | `install` | Fetch and cache the client, libraries, loader and assets. The repository launcher also bootstraps on first use. |
-| `launch [--foreground] [--player NAME]` | Open an isolated, muted, windowed client with Moody brightness. |
+| `launch [--foreground] [--headed] [--player NAME]` | Start an isolated, muted client with Moody brightness. Use `--headed` to show it. |
 | `connect localhost[:PORT]` | Join from the title screen and wait for player control. Default port 25565. Close and relaunch to switch servers. |
 | `snapshot` | Read the current client state, including GUI, world, player, hotbar, equipment, nearby entities, effects, title, action bar and chat. |
 | `wait menu`, `wait ready` | Wait for the title screen or active play without a blocking overlay. |

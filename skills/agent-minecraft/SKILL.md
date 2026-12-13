@@ -5,7 +5,7 @@ description: Launch and control real Minecraft Java Edition 26.4 clients for man
 
 # Agent Minecraft
 
-Use the installed `agent-minecraft` command from the project being tested. Run `agent-minecraft --help` for the full command set. If missing, try `~/Developer/agent-minecraft/agent-minecraft` or resolve the skill's symlink and go up two directories to the checkout. See its README for setup. The tool needs JDK 25 and a graphical desktop. Expect a visible game window per session.
+Use the installed `agent-minecraft` command from the project being tested. Run `agent-minecraft --help` for the full command set. If missing, try `~/Developer/agent-minecraft/agent-minecraft` or resolve the skill's symlink and go up two directories to the checkout. See its README for setup. The tool needs JDK 25 and a graphical desktop. Clients render with their windows hidden by default. Add `--headed` at launch when the user wants to watch. The `--foreground` flag controls process lifetime independently. Snapshots report `windowHidden` and `windowFocused`.
 
 ## Prepare
 

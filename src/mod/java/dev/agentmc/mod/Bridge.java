@@ -14,6 +14,8 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 
+import org.lwjgl.sdl.SDLVideo;
+
 import java.io.*;
 import java.net.*;
 import java.nio.channels.*;
@@ -124,6 +126,9 @@ public final class Bridge {
 
     private static JsonObject snapshot(Minecraft mc) {
         JsonObject state = Snapshot.capture(mc);
+        long flags = SDLVideo.SDL_GetWindowFlags(mc.getWindow().handle());
+        state.addProperty("windowHidden", (flags & SDLVideo.SDL_WINDOW_HIDDEN) != 0);
+        state.addProperty("windowFocused", (flags & SDLVideo.SDL_WINDOW_INPUT_FOCUS) != 0);
         state.addProperty("ready", ready(mc));
         state.addProperty("menu", menu(mc));
         state.addProperty("tick", tick);
@@ -368,7 +373,7 @@ public final class Bridge {
         if (captures.get() >= 4)
             throw new IllegalStateException(
                     "Too many outstanding screenshots. Space them out with wait ticks or use"
-                        + " record.");
+                            + " record.");
         long frameTick = tick;
         Path dir = socket.getParent();
         var result = new CompletableFuture<JsonObject>();

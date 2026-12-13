@@ -10,6 +10,32 @@ import java.util.List;
 
 class MainTest {
     @Test
+    void windowVisibilityIsIndependentOfLauncherLifetime() {
+        assertEquals(
+                new Main.Launch("AgentMC", false, false), Main.Launch.parse(List.of("launch")));
+        assertEquals(
+                new Main.Launch("Scout", true, false),
+                Main.Launch.parse(List.of("launch", "--foreground", "--player", "Scout")));
+        assertEquals(
+                new Main.Launch("Scout", false, true),
+                Main.Launch.parse(List.of("launch", "--player", "Scout", "--headed")));
+        assertEquals(
+                new Main.Launch("AgentMC", true, true),
+                Main.Launch.parse(List.of("launch", "--headed", "--foreground")));
+    }
+
+    @Test
+    void malformedLaunchOptionsFailBeforeStartingAClient() {
+        for (var args :
+                List.of(
+                        List.of("launch", "--player"),
+                        List.of("launch", "--player", "--headed"),
+                        List.of("launch", "--player", "Scout", "--player", "Other"),
+                        List.of("launch", "--unknown")))
+            assertThrows(IllegalArgumentException.class, () -> Main.Launch.parse(args));
+    }
+
+    @Test
     void addressesAlwaysReduceToALocalPort() {
         assertEquals(25565, Main.port("localhost"));
         assertEquals(1, Main.port("127.0.0.1:1"));
