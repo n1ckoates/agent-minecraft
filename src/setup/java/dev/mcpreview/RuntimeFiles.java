@@ -187,7 +187,7 @@ public final class RuntimeFiles {
         for (int attempt = 1; ; attempt++) {
             try {
                 download(http, item, part);
-                if (!matches(part, item, false))
+                if (!matches(part, item))
                     throw new IOException("Hash or size mismatch for " + item.url());
                 try {
                     Files.move(

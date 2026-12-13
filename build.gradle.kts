@@ -4,7 +4,7 @@ version = "0.1.0"
 repositories { mavenCentral() }
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
-val setup by sourceSets.creating
+val setup = sourceSets.create("setup")
 val game = files(".runtime/client.jar") + fileTree(".runtime/libraries") { include("*.jar") }
 sourceSets.main { compileClasspath += game }
 sourceSets.test {
@@ -29,3 +29,20 @@ tasks.compileJava {
 tasks.test { useJUnitPlatform() }
 tasks.jar { archiveFileName.set("mcpreview.jar") }
 tasks.register("installDist") { dependsOn(tasks.jar) }
+
+// Bake this once so individual previews don't need to bootstrap the game registries.
+val defaultsDir = layout.buildDirectory.dir("generated/blockDefaults")
+val defaultsFile = defaultsDir.map { it.file("defaults.properties") }
+val blockDefaults = tasks.register<JavaExec>("blockDefaults") {
+    dependsOn(tasks.classes)
+    classpath = sourceSets.main.get().output + game
+    mainClass.set("dev.mcpreview.BlockDefaults")
+    systemProperty("log4j2.configurationFile", "classpath:mcpreview-logging.xml")
+    args(defaultsFile.get().asFile.absolutePath)
+    outputs.file(defaultsFile)
+}
+tasks.jar { dependsOn(blockDefaults); from(defaultsDir) }
+tasks.test {
+    dependsOn(blockDefaults)
+    classpath += files(defaultsDir)
+}
