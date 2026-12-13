@@ -1,0 +1,57 @@
+package dev.agentmc;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.google.gson.JsonParser;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+class MainTest {
+    @Test
+    void addressesAlwaysReduceToALocalPort() {
+        assertEquals(25565, Main.port("localhost"));
+        assertEquals(1, Main.port("127.0.0.1:1"));
+        assertEquals(65535, Main.port("localhost:65535"));
+        for (String s :
+                List.of(
+                        "localhost:0",
+                        "localhost:65536",
+                        "127.0.0.1:3/foo",
+                        "localhost.example",
+                        "localhost:",
+                        "192.168.1.1",
+                        "localhost@elsewhere.org"))
+            assertThrows(IllegalArgumentException.class, () -> Main.port(s));
+    }
+
+    @Test
+    void sessionNamesAreLocalAndBounded() {
+        for (String s : List.of("..", "./name", "one/two", "", "x".repeat(25)))
+            assertThrows(IllegalArgumentException.class, () -> new Main(s));
+        assertDoesNotThrow(() -> new Main("player-2_a"));
+    }
+
+    @Test
+    void waitsDistinguishPlayFromPackReadiness() {
+        var state =
+                JsonParser.parseString(
+                                """
+                                {"menu":false,"ready":true,"world":"demo:house","screen":null,
+                                 "chat":["welcome home"],"effects":["demo:light"],
+                                 "hotbar":[{"slot":3,"item":"minecraft:stick","model":"demo:torch"},{"slot":4,"item":"minecraft:sand"}]}
+                                """)
+                        .getAsJsonObject();
+        assertTrue(Main.matches(state, "ready", ""));
+        assertFalse(Main.matches(state, "menu", ""));
+        assertTrue(Main.matches(state, "world", "demo:house"));
+        assertFalse(Main.matches(state, "screen", "null"));
+        assertTrue(Main.matches(state, "chat", "home"));
+        assertFalse(Main.matches(state, "effect", "light"));
+        assertTrue(Main.matches(state, "effect", "demo:light"));
+        assertTrue(Main.matches(state, "item", "demo:torch"));
+        assertTrue(Main.matches(state, "item", "minecraft:sand"));
+        assertFalse(Main.matches(state, "item", "demo:camera"));
+    }
+}

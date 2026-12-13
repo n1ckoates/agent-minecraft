@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-root=$(cd "$(dirname "$0")" && pwd -P)
+root=$(cd "$(dirname "$(realpath "$0")")" && pwd -P)
 dist="$root/build/install/agent-minecraft"
 if [ ! -f "$dist/mod/agent-minecraft-mod.jar" ]; then
     (cd "$root" && ./gradlew -q installDist) >&2
