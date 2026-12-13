@@ -1,0 +1,93 @@
+# mcpreview
+
+Render Minecraft Java 26.4 assets, saved builds and post effects as PNGs from the terminal. Use it while iterating on art, camera angles and lighting. It works offline after setup, without a running client, account session, plugin or server.
+
+World and item views are approximations. Post effects run through the release client's shader code on a hidden GPU surface. Use [agent-minecraft](https://github.com/n1ckoates/agent-minecraft) for live scenes, entities, animation timing, player input and final in-game checks.
+
+## Setup
+
+Tested on Apple Silicon macOS with JDK 25. Use a licensed copy of Minecraft and follow the applicable game terms. First use downloads about 120 MB of verified client libraries and code into `.runtime/`. Gradle caches its dependencies separately. The GPU commands need a graphical desktop and a supported Vulkan or OpenGL device.
+
+```sh
+./gradlew test installDist
+./mcpreview block 'oak_stairs[facing=south]' build/steps.png
+./mcpreview --help
+```
+
+The launcher builds on first use. Rerun `./gradlew test installDist` after editing the source. To make the command available from any directory, link the launcher into a directory on PATH.
+
+```sh
+mkdir -p ~/.local/bin
+ln -s "$PWD/mcpreview" ~/.local/bin/mcpreview
+```
+
+The [skill](skills/mcpreview/SKILL.md) is separate. To enable it in an individual project, run the relevant links there.
+
+```sh
+skill="$HOME/Developer/mcpreview/skills/mcpreview"
+mkdir -p .agents/skills .claude/skills
+ln -s "$skill" .agents/skills/mcpreview
+ln -s "$skill" .claude/skills/mcpreview
+```
+
+## Commands
+
+Every successful render writes a PNG and prints a JSON object with the absolute output path and dimensions. Errors exit nonzero. Read stderr for warnings about approximations. Commands resolve paths from the calling directory and replace existing output files. Keep outputs outside your pack and world.
+
+IDs default to `minecraft:`. Use `--pack DIR_OR_ZIP` to layer one resource pack over vanilla. Point to the directory or archive containing `pack.mcmeta` at its root. Examples using `demo:` assume matching assets in your pack.
+
+### Build and block previews
+
+```sh
+mcpreview world ./world build/porch.png 10 64 10 180 -5 --feet --time day
+mcpreview world cottage.nbt build/roof.png 10 6 11 135 23 --time day --size 960x540
+mcpreview block 'spruce_door[open=true]' build/door.png --yaw 120 --pitch 10
+printf '0\t0\t0\tminecraft:lantern\t15\n' > build/lamp.tsv
+mcpreview world build/lamp.tsv build/lamp.png 0.5 1 2 180 20
+```
+
+World coordinates are X Y Z followed by Minecraft yaw and pitch in degrees. Yaw 0 faces +Z, 90 faces −X, 180 faces −Z. Positive pitch looks down. Coordinates place the eye. `--feet` adds 1.62 to Y. Use a stopped save or copy for a consistent snapshot.
+
+| Source | Coordinates |
+|---|---|
+| World folder, dimension folder, region folder or individual `r.X.Z.mca` | Absolute world coordinates. World roots select the overworld. Reads modern Java Anvil sections and palettes read-only. |
+| Vanilla structure `.nbt` or Sponge `.schem` v2/v3 | Local coordinates from (0,0,0). Uses the first structure palette and ignores schematic paste offsets. |
+| Tab-separated text | One block per line with integer X, Y, Z, block state and optional light 0–15. No header. Blank lines and lines starting with # are skipped. |
+
+World defaults are night, 800×500, 70° vertical FOV, brightness 0.5 and three samples per axis. Adjust with `--time day|night`, `--size WxH`, `--fov`, `--brightness 0..1`, `--samples 1..8` or `--fullbright`. Increase `--distance` if part of the build is clipped. The default is 48 blocks for Anvil and 160 for exports. A block preview frames one state in daylight. Omitted properties inherit the game's default state.
+
+The CPU renderer bakes block models and textures and estimates lighting. There are no entities, sign text, banner patterns, weather or particles. Biome colours use a plains approximation. Some blocks rendered specially by the game use placeholders. Animated textures show a static frame. Expect warnings for unsupported geometry.
+
+### Items, models and textures
+
+```sh
+mcpreview item apple build/apple.png --view gui
+mcpreview item demo:camera build/held.png --pack pack --view firstperson --cooldown 0.5
+mcpreview item demo:mask build/worn.png --pack pack --view head
+mcpreview model minecraft:block/bookshelf build/shelf.png --yaw 220
+mcpreview texture block/diamond_ore build/pixels.png --scale 16
+mcpreview texture strip.png build/frame.png --frame 2 --scale 8
+```
+
+`item` evaluates an `items/<path>.json` definition. `model` opens `models/<path>.json` directly. Views are `turntable` (default), `firstperson`, `thirdperson`, `gui` and `head`. Yaw and pitch apply to rotating views. `--flag` sets custom model data flag 0. Cooldown runs from 1 just fired to 0 ready.
+
+Poses are static, first person is right-handed, head view shows the item model only, and raw models are untinted. Some special client-rendered items and dynamic properties are unsupported. `texture` reads a texture ID or local PNG. Scaling uses nearest neighbour. `--frame` selects a zero-based square from a vertical strip, ignoring animation metadata.
+
+### Pack checks and effects
+
+```sh
+mcpreview check --pack pack
+mcpreview check --pack pack.zip --backend opengl
+mcpreview world scene.tsv build/lens.png 0 64 10 180 0 --feet --pack pack --effects demo:grade,demo:finder
+mcpreview effect demo:flash before.png build/flash.png --pack pack --ticks 0,2,5,10
+mcpreview effect demo:print before.png build/print.png --pack pack --switch after.png --at 2 --ticks 0,4,8,12,24,40
+```
+
+- `check` parses pack metadata, item definitions and models, checks direct model and texture references, and compiles pack post effects. It covers a subset of a full client reload. Sounds, fonts, blockstate variants and every possible item predicate are outside this check.
+- `world` and `block` provide per-pixel colour and depth to `--effects`. A flat input PNG has constant depth (default 4 metres, override with `--depth`). A switched image must have the same dimensions.
+- Effects run in the supplied order. One tick produces a full-size frame. A comma-separated list produces a labelled sheet of up to 24 frames at increasing ticks from 0 to 1200. Default tick is 10. `--start` sets initial game time, default 100. The runner advances two frames per tick, including intermediate frames, to retain shader history.
+- Vulkan is the default. Use `--backend opengl` for a second check. The worker runs in a separate JVM with a hidden rendering surface and a three-minute timeout. Simulated uniforms and scene inputs cannot reproduce every live render target or player state.
+
+## Implementation
+
+Java ports of the block baker, ray tracer, item preview and shader lab developed for [Everyone But You](https://github.com/n1ckoates/everyone-but-you/tree/5cf9836/tools). Runtime provisioning is adapted from [agent-minecraft](https://github.com/n1ckoates/agent-minecraft/tree/b3ba65b). Neither checkout is required. The build reads Minecraft's registry once to cache default block properties. Game files, project assets, saves and generated previews stay local and out of Git.
