@@ -4,15 +4,16 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 import com.google.gson.*;
 
-import dev.agentmc.Condition;
-
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.network.chat.Component;
 
 import org.lwjgl.sdl.SDLVideo;
 
@@ -33,6 +34,7 @@ public final class Bridge {
     private static final Map<String, KeyMapping> held = new LinkedHashMap<>();
     private static Sequence active;
     private static Video video;
+    private static int lastPort;
 
     public static void render(Minecraft mc) {
         if (video != null) video.render(mc.gameRenderer.mainRenderTarget());
@@ -48,6 +50,8 @@ public final class Bridge {
             Thread.ofPlatform().daemon().name("agent-minecraft-control").start(Bridge::listen);
         }
         tick++;
+        Events.update(mc, tick);
+        if (mc.level == null && !Inputs.held().isEmpty()) Inputs.releaseAll(mc);
         if (tick >= quitAt) {
             mc.stop();
             return;
@@ -65,6 +69,7 @@ public final class Bridge {
         }
         if (active.request.response.isDone()) {
             releaseAll();
+            Inputs.releaseAll(mc);
             active = null;
             return;
         }
@@ -84,7 +89,7 @@ public final class Bridge {
                                     new CompletableFuture<>());
                     try {
                         pending.add(r);
-                        r.response.get(r.args[0].equals("batch") ? 130 : 35, TimeUnit.SECONDS);
+                        r.response.get(r.args[0].equals("batch") ? 130 : 65, TimeUnit.SECONDS);
                     } catch (Exception e) {
                         pending.remove(r);
                         error(r, e);
@@ -112,7 +117,7 @@ public final class Bridge {
         return n;
     }
 
-    private static boolean ready(Minecraft mc) {
+    static boolean ready(Minecraft mc) {
         return mc.gui.overlay() == null
                 && mc.gui.screen() == null
                 && mc.player != null
@@ -120,37 +125,24 @@ public final class Bridge {
                 && mc.getConnection() != null;
     }
 
-    private static boolean menu(Minecraft mc) {
+    static boolean menu(Minecraft mc) {
         return mc.gui.overlay() == null && mc.gui.screen() instanceof TitleScreen;
     }
 
     private static JsonObject snapshot(Minecraft mc) {
         JsonObject state = Snapshot.capture(mc);
+        state.addProperty("cursor", Events.log.cursor());
+        state.add("pointer", Inputs.pointer(mc));
         long flags = SDLVideo.SDL_GetWindowFlags(mc.getWindow().handle());
         state.addProperty("windowHidden", (flags & SDLVideo.SDL_WINDOW_HIDDEN) != 0);
         state.addProperty("windowFocused", (flags & SDLVideo.SDL_WINDOW_INPUT_FOCUS) != 0);
-        state.addProperty("ready", ready(mc));
+        state.addProperty("ready", ready(mc) && !WorldView.packLoading(mc));
         state.addProperty("menu", menu(mc));
         state.addProperty("tick", tick);
         JsonArray keys = new JsonArray();
         held.keySet().forEach(keys::add);
         state.add("heldKeys", keys);
         return state;
-    }
-
-    private static KeyMapping key(Minecraft mc, String name) {
-        return switch (name) {
-            case "forward" -> mc.options.keyUp;
-            case "back" -> mc.options.keyDown;
-            case "left" -> mc.options.keyLeft;
-            case "right" -> mc.options.keyRight;
-            case "jump" -> mc.options.keyJump;
-            case "sneak" -> mc.options.keyShift;
-            case "sprint" -> mc.options.keySprint;
-            case "attack" -> mc.options.keyAttack;
-            case "use" -> mc.options.keyUse;
-            default -> throw new IllegalArgumentException("Unknown key: " + name);
-        };
     }
 
     private static void release(String name) {
@@ -169,6 +161,9 @@ public final class Bridge {
      */
     private static final class Sequence {
         final Request request;
+        final long startCursor = Events.log.cursor();
+        final Set<String> inheritedButtons = Set.copyOf(Inputs.held());
+        boolean connecting, leaving;
         final boolean batch, bail;
         final String[][] steps;
         final List<CompletableFuture<JsonObject>> results = new ArrayList<>();
@@ -198,6 +193,7 @@ public final class Bridge {
                     results.add(result);
                 } catch (Exception e) {
                     releaseAll();
+                    Inputs.releaseAll(mc);
                     JsonObject failure = new JsonObject();
                     failure.addProperty("tick", tick);
                     failure.addProperty("error", e.toString());
@@ -209,6 +205,7 @@ public final class Bridge {
                 moving = null;
             }
             if (batch) {
+                Inputs.releaseExcept(mc, inheritedButtons);
                 for (String name : List.copyOf(held.keySet()))
                     if (!inherited.contains(name)) release(name);
             }
@@ -243,7 +240,7 @@ public final class Bridge {
             if (due != 0) {
                 if (tick < due) return null;
                 if (moving != null) release(moving);
-                return a[0].equals("use") ? capture(mc) : done();
+                return done();
             }
             switch (a[0]) {
                 case "snapshot" -> {
@@ -279,33 +276,64 @@ public final class Bridge {
                 case "screenshot" -> {
                     return capture(mc);
                 }
+                case "events" -> {
+                    if (a.length == 2) Events.log.clear();
+                    return response(Events.log.read(a.length == 3 ? Waits.cursor(a[2]) : -1));
+                }
+                case "block" -> {
+                    return response(Waits.block(mc, a, 1));
+                }
                 case "wait" -> {
                     if (a[1].equals("ticks")) {
                         due = tick + number(a[2], 400);
                         return null;
                     }
-                    if (conditionDeadline == 0)
-                        conditionDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
-                    var state = snapshot(mc);
-                    if (Condition.matches(state, a[1], a.length == 3 ? a[2] : ""))
-                        return CompletableFuture.completedFuture(state);
-                    if (System.nanoTime() > conditionDeadline)
-                        throw new TimeoutException("Didn't reach " + String.join(" ", a));
-                    return null;
+                    JsonObject extra = new JsonObject();
+                    if (Waits.matches(mc, a, startCursor, extra)) {
+                        var state = snapshot(mc);
+                        for (var e : extra.entrySet()) state.add(e.getKey(), e.getValue());
+                        return response(state);
+                    }
+                    return pending(mc, a);
                 }
                 case "keyup" -> {
-                    if (a[1].equals("all")) releaseAll();
-                    else {
-                        key(mc, a[1]);
-                        release(a[1]);
+                    if (a[1].equals("all")) {
+                        releaseAll();
+                        Inputs.releaseAll(mc);
+                    } else {
+                        KeyMapping key = Inputs.key(mc, a[1]);
+                        for (String name : List.copyOf(held.keySet()))
+                            if (held.get(name) == key) release(name);
                     }
                     return done();
                 }
-                case "connect" -> {
-                    if (!menu(mc))
-                        throw new IllegalStateException(
-                                "Connect from title screen. Close and relaunch to switch servers.");
-                    String address = "127.0.0.1:" + number(a[1], 65535);
+                case "disconnect", "connect", "reconnect" -> {
+                    boolean join = !a[0].equals("disconnect");
+                    if (connecting) {
+                        if (ready(mc) && !WorldView.packLoading(mc)) return response(snapshot(mc));
+                        return pending(mc, a);
+                    }
+                    if (a[0].equals("reconnect") && lastPort == 0)
+                        throw new IllegalStateException("Connect to a server first");
+                    if (!leaving && mc.level != null) {
+                        if (a[0].equals("connect"))
+                            throw new IllegalStateException("Disconnect before switching servers");
+                        releaseAll();
+                        Inputs.releaseAll(mc);
+                        mc.level.disconnect(Component.literal("Disconnected"));
+                        mc.disconnect(new TitleScreen(), false);
+                        leaving = true;
+                        return null;
+                    }
+                    if (mc.gui.screen() instanceof DisconnectedScreen)
+                        mc.gui.setScreen(new TitleScreen());
+                    if (!menu(mc)) {
+                        if (leaving || mc.gui.overlay() != null) return pending(mc, a);
+                        throw new IllegalStateException("Expected the title screen");
+                    }
+                    if (!join) return response(snapshot(mc));
+                    if (a[0].equals("connect")) lastPort = number(a[1], 65535);
+                    String address = "127.0.0.1:" + lastPort;
                     ServerData data = new ServerData("Development", address, ServerData.Type.OTHER);
                     data.setResourcePackStatus(ServerData.ServerPackStatus.ENABLED);
                     ConnectScreen.startConnecting(
@@ -315,12 +343,21 @@ public final class Bridge {
                             data,
                             false,
                             null);
-                    return done();
+                    connecting = true;
+                    return null;
                 }
             }
-            if (!ready(mc))
+            if (mc.gui.overlay() != null
+                    || mc.gui.screen() instanceof LevelLoadingScreen
+                    || (mc.level != null && WorldView.packLoading(mc))) return pending(mc, a);
+            if (mc.level != null && Set.of("press", "type", "mouse").contains(a[0]))
+                return response(Inputs.execute(mc, a));
+            if (!ready(mc)) {
+                checkConnection(mc);
                 throw new IllegalStateException("Not in play. Check snapshot or wait ready.");
+            }
             switch (a[0]) {
+                case "look-at" -> Snapshot.lookAt(mc, a);
                 case "command" -> mc.getConnection().sendCommand(a[1]);
                 case "slot" -> mc.player.getInventory().setSelectedSlot(number(a[1], 9) - 1);
                 case "look" -> {
@@ -332,31 +369,59 @@ public final class Bridge {
                     mc.player.setXRot(pitch);
                 }
                 case "move", "keydown" -> {
-                    KeyMapping key = key(mc, a[1]);
+                    KeyMapping key = Inputs.key(mc, a[1]);
                     boolean timed = a[0].equals("move");
                     if (timed) {
-                        if (a[1].equals("use") || a[1].equals("attack"))
-                            throw new IllegalArgumentException("Use keydown for mouse buttons");
                         due = tick + number(a[2], 400);
                         if (!held.containsKey(a[1])) moving = a[1];
                     }
-                    if (held.putIfAbsent(a[1], key) == null) {
+                    if (!held.containsValue(key) && held.putIfAbsent(a[1], key) == null) {
                         key.setDown(true);
-                        if (a[1].equals("use")) use.run();
-                        if (a[1].equals("attack")) attack.run();
+                        if (key == mc.options.keyUse) use.run();
+                        if (key == mc.options.keyAttack) attack.run();
                     }
                     if (timed) return null;
                 }
                 case "use" -> {
-                    if (a.length > 1) due = tick + number(a[1], 400);
+                    Events.note("input", "action", "use");
                     use.run();
-                    if (due != 0) return null;
                 }
-                case "attack" -> attack.run();
+                case "attack" -> {
+                    Events.note("input", "action", "attack");
+                    attack.run();
+                }
                 default -> throw new IllegalArgumentException("Unknown action");
             }
             return done();
         }
+
+        private void checkConnection(Minecraft mc) {
+            if (mc.gui.screen() instanceof DisconnectedScreen screen) {
+                throw new IllegalStateException(
+                        "Disconnected: " + screen.getNarrationMessage().getString());
+            }
+        }
+
+        private CompletableFuture<JsonObject> pending(Minecraft mc, String[] args)
+                throws TimeoutException {
+            checkConnection(mc);
+            if (conditionDeadline == 0)
+                conditionDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+            if (System.nanoTime() > conditionDeadline)
+                throw new TimeoutException(
+                        "Timed out: "
+                                + String.join(" ", args)
+                                + " screen="
+                                + mc.gui.screen()
+                                + " overlay="
+                                + mc.gui.overlay());
+            return null;
+        }
+    }
+
+    private static CompletableFuture<JsonObject> response(JsonObject result) {
+        result.addProperty("tick", tick);
+        return CompletableFuture.completedFuture(result);
     }
 
     private static CompletableFuture<JsonObject> done() {

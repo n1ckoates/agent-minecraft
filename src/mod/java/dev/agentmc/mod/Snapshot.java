@@ -6,10 +6,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.mojang.authlib.GameProfile;
-import java.lang.reflect.Field;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.components.ChatComponent;
@@ -34,12 +31,28 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.phys.Vec3;
 
-/** A compact JSON view of what the client currently knows. Call only on the game thread. */
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * A JSON view of what the client currently knows. Call only on the game thread.
+ *
+ * <p>A full capture walks every tracked entity with a block raycast each, so call it on request
+ * rather than every tick. {@link #block} and {@link #lookAt} are cheap and independent of a
+ * capture.
+ */
 public final class Snapshot {
-    private static final double ENTITY_RANGE = 64;
-    private static final int MAX_ENTITIES = 24;
+    /** Safety cap for pathological worlds. Normal servers track far fewer entities. */
+    private static final int MAX_ENTITIES = 1024;
+
     private static final int MAX_CHAT = 20;
     private static final int MAX_TEXT = 256;
+
+    /** Screen text, disconnect reasons, book pages and TAB header/footer. */
+    private static final int MAX_LONG_TEXT = 4096;
 
     // Vanilla has no getters for these. 26.4 ships unobfuscated, so the names hold at runtime.
     // A missing field degrades that one value instead of breaking the snapshot.
@@ -63,7 +76,9 @@ public final class Snapshot {
         string(out, "world", level == null ? null : level.dimension().identifier().toString());
         string(out, "player", player == null ? null : player.getGameProfile().name());
         out.add("position", player == null ? JsonNull.INSTANCE : position(player.position()));
-        out.add("yaw", player == null ? JsonNull.INSTANCE : number(Mth.wrapDegrees(player.getYRot())));
+        out.add(
+                "yaw",
+                player == null ? JsonNull.INSTANCE : number(Mth.wrapDegrees(player.getYRot())));
         out.add("pitch", player == null ? JsonNull.INSTANCE : number(player.getXRot()));
         if (player == null) {
             out.add("selectedSlot", JsonNull.INSTANCE);
@@ -72,14 +87,50 @@ public final class Snapshot {
         }
         out.add("hotbar", player == null ? new JsonArray() : hotbar(player.getInventory()));
         out.add("equipment", player == null ? new JsonObject() : equipment(player));
-        addEntities(out, level, player);
+        WorldView.View view = level == null ? null : WorldView.View.of(mc);
+        addEntities(out, mc, level, player, view);
         out.add("effects", level == null ? new JsonArray() : effects(mc));
         out.add("title", level == null || hud == null ? JsonNull.INSTANCE : title(hud));
         out.add("chat", hud == null ? new JsonArray() : chat(hud.getChat()));
+
+        string(
+                out,
+                "overlay",
+                mc.gui == null || mc.gui.overlay() == null ? null : className(mc.gui.overlay()));
+        out.add("camera", WorldView.camera(mc, view));
+        out.add("crosshair", WorldView.crosshair(mc));
+        out.add("inventory", ScreenView.inventory(player));
+        out.add("screenText", ScreenView.screenText(screen));
+        out.add("container", ScreenView.container(screen, player));
+        out.add("book", ScreenView.book(screen));
+        out.add("tabList", WorldView.tabList(mc, hud));
+        out.add("packs", WorldView.packs(mc));
         return out;
     }
 
-    private static JsonArray hotbar(Inventory inventory) {
+    /**
+     * One block as the client knows it. {@code loaded} is false and {@code status} explains why for
+     * a missing world, an unloaded chunk or a position outside the build height, so air is never
+     * confused with unknown.
+     */
+    public static JsonObject block(Minecraft mc, int x, int y, int z) {
+        return WorldView.block(mc, x, y, z);
+    }
+
+    /**
+     * Turn the local player toward a point or tracked entity. Accepts {@code look-at X Y Z} with
+     * world coordinates, or {@code look-at entity ID} with a network entity id or UUID, aiming at
+     * its bounding-box centre from the eyes. The crosshair target updates on the next rendered
+     * frame; read it from a later snapshot.
+     *
+     * @throws IllegalArgumentException for malformed arguments or an unknown entity
+     * @throws IllegalStateException without a player in a world
+     */
+    public static void lookAt(Minecraft mc, String[] args) {
+        WorldView.lookAt(mc, args);
+    }
+
+    static JsonArray hotbar(Inventory inventory) {
         JsonArray out = new JsonArray();
         for (int i = 0; i < Inventory.getSelectionSize(); i++) {
             ItemStack stack = inventory.getItem(i);
@@ -92,8 +143,13 @@ public final class Snapshot {
         return out;
     }
 
-    /** Living entities come first so scenery such as displays cannot crowd out players. */
-    private static void addEntities(JsonObject out, ClientLevel level, LocalPlayer player) {
+    /** Every tracked entity, nearest first. The cap only applies to pathological entity counts. */
+    private static void addEntities(
+            JsonObject out,
+            Minecraft mc,
+            ClientLevel level,
+            LocalPlayer player,
+            WorldView.View view) {
         JsonArray entities = new JsonArray();
         out.add("nearbyEntities", entities);
         out.addProperty("entitiesOmitted", 0);
@@ -101,20 +157,18 @@ public final class Snapshot {
 
         List<Entity> nearby = new ArrayList<>();
         for (Entity entity : level.entitiesForRendering()) {
-            if (entity != null && entity != player && !entity.isRemoved()
-                    && entity.distanceToSqr(player) <= ENTITY_RANGE * ENTITY_RANGE) {
-                nearby.add(entity);
-            }
+            if (entity != null && entity != player && !entity.isRemoved()) nearby.add(entity);
         }
-        nearby.sort(Comparator.<Entity>comparingInt(entity -> entity instanceof LivingEntity ? 0 : 1)
-                .thenComparingDouble(entity -> entity.distanceToSqr(player))
-                .thenComparingInt(Entity::getId));
+        nearby.sort(
+                Comparator.<Entity>comparingDouble(entity -> entity.distanceToSqr(player))
+                        .thenComparingInt(Entity::getId));
         int shown = Math.min(nearby.size(), MAX_ENTITIES);
-        for (Entity entity : nearby.subList(0, shown)) entities.add(entity(entity, player));
+        for (Entity entity : nearby.subList(0, shown))
+            entities.add(entity(mc, entity, player, view));
         out.addProperty("entitiesOmitted", nearby.size() - shown);
     }
 
-    private static JsonObject entity(Entity entity, LocalPlayer player) {
+    static JsonObject identity(Entity entity) {
         JsonObject out = new JsonObject();
         out.addProperty("id", entity.getId());
         out.addProperty("uuid", entity.getStringUUID());
@@ -123,23 +177,31 @@ public final class Snapshot {
             out.addProperty("name", text(entity.getName()));
         }
         out.add("position", position(entity.position()));
-        out.add("distance", number(Math.sqrt(entity.distanceToSqr(player))));
-        out.addProperty("visible", !entity.isInvisibleTo(player) && player.hasLineOfSight(entity));
-        if (entity.isInvisible()) out.addProperty("invisible", true);
-
         if (entity instanceof Player other) {
             addProfile(out, other.getGameProfile());
         } else if (entity instanceof Mannequin mannequin) {
             addProfile(out, mannequin.getProfile());
         }
+        return out;
+    }
+
+    private static JsonObject entity(
+            Minecraft mc, Entity entity, LocalPlayer player, WorldView.View view) {
+        JsonObject out = identity(entity);
+        out.add("distance", number(Math.sqrt(entity.distanceToSqr(player))));
+        if (entity.isInvisible()) out.addProperty("invisible", true);
+        WorldView.entityView(out, mc, entity, player, view);
+
         if (entity instanceof LivingEntity living) {
             JsonObject equipment = equipment(living);
             if (!equipment.isEmpty()) out.add("equipment", equipment);
         } else if (entity instanceof ItemEntity dropped) {
             addItem(out, dropped.getItem());
-        } else if (entity instanceof Display.ItemDisplay display && display.itemRenderState() != null) {
+        } else if (entity instanceof Display.ItemDisplay display
+                && display.itemRenderState() != null) {
             addItem(out, display.itemRenderState().itemStack());
-        } else if (entity instanceof Display.TextDisplay display && display.textRenderState() != null) {
+        } else if (entity instanceof Display.TextDisplay display
+                && display.textRenderState() != null) {
             string(out, "text", text(display.textRenderState().text()));
         }
         return out;
@@ -164,7 +226,7 @@ public final class Snapshot {
         out.add(key, item);
     }
 
-    private static void describeItem(JsonObject out, ItemStack stack) {
+    static void describeItem(JsonObject out, ItemStack stack) {
         out.addProperty("item", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
         Identifier model = stack.get(DataComponents.ITEM_MODEL);
         string(out, "model", model == null ? null : model.toString());
@@ -177,24 +239,31 @@ public final class Snapshot {
     private static void addProfile(JsonObject out, ResolvableProfile profile) {
         if (profile == null) return;
         addProfile(out, profile.partialProfile());
-        profile.skinPatch().body().ifPresent(skin -> {
-            if (!out.has("profile")) out.add("profile", new JsonObject());
-            out.getAsJsonObject("profile").addProperty("skin", skin.id().toString());
-        });
+        profile.skinPatch()
+                .body()
+                .ifPresent(
+                        skin -> {
+                            if (!out.has("profile")) out.add("profile", new JsonObject());
+                            out.getAsJsonObject("profile")
+                                    .addProperty("skin", skin.id().toString());
+                        });
     }
 
     private static void addProfile(JsonObject out, GameProfile profile) {
         if (profile == null) return;
         JsonObject value = new JsonObject();
         // An unresolved profile has an empty name or the nil UUID. Leave those out.
-        if (profile.name() != null && !profile.name().isEmpty()) value.addProperty("name", profile.name());
-        if (profile.id() != null && (profile.id().getMostSignificantBits() | profile.id().getLeastSignificantBits()) != 0) {
+        if (profile.name() != null && !profile.name().isEmpty())
+            value.addProperty("name", profile.name());
+        if (profile.id() != null
+                && (profile.id().getMostSignificantBits() | profile.id().getLeastSignificantBits())
+                        != 0) {
             value.addProperty("uuid", profile.id().toString());
         }
         if (!value.isEmpty()) out.add("profile", value);
     }
 
-    private static JsonArray effects(Minecraft mc) {
+    static JsonArray effects(Minecraft mc) {
         JsonArray out = new JsonArray();
         if (mc.gameRenderer == null) return out;
         for (Identifier id : mc.gameRenderer.getAppliedPostEffects()) out.add(id.toString());
@@ -207,17 +276,19 @@ public final class Snapshot {
         if (read(TITLE_TIME, hud) instanceof Integer time && time > 0) {
             if (read(TITLE, hud) instanceof Component title) {
                 out.addProperty("title", text(title));
-                if (read(SUBTITLE, hud) instanceof Component subtitle) out.addProperty("subtitle", text(subtitle));
+                if (read(SUBTITLE, hud) instanceof Component subtitle)
+                    out.addProperty("subtitle", text(subtitle));
             }
         }
-        if (read(ACTION_BAR_TIME, hud) instanceof Integer time && time > 0
+        if (read(ACTION_BAR_TIME, hud) instanceof Integer time
+                && time > 0
                 && read(ACTION_BAR, hud) instanceof Component message) {
             out.addProperty("actionBar", text(message));
         }
         return out.isEmpty() ? JsonNull.INSTANCE : out;
     }
 
-    private static JsonArray chat(ChatComponent chat) {
+    static JsonArray chat(ChatComponent chat) {
         JsonArray out = new JsonArray();
         // Vanilla keeps the newest message first.
         if (chat == null || !(read(CHAT_MESSAGES, chat) instanceof List<?> messages)) return out;
@@ -227,7 +298,7 @@ public final class Snapshot {
         return out;
     }
 
-    private static JsonObject position(Vec3 position) {
+    static JsonObject position(Vec3 position) {
         JsonObject out = new JsonObject();
         out.add("x", number(position.x));
         out.add("y", number(position.y));
@@ -236,30 +307,49 @@ public final class Snapshot {
     }
 
     /** Two decimals. JSON has no NaN or infinity. */
-    private static JsonElement number(double value) {
-        return Double.isFinite(value) ? new JsonPrimitive(Math.round(value * 100) / 100.0) : JsonNull.INSTANCE;
+    static JsonElement number(double value) {
+        return number(value, 2);
     }
 
-    private static String text(Component component) {
+    static JsonElement number(double value, int decimals) {
+        double scale = Math.pow(10, decimals);
+        return Double.isFinite(value)
+                ? new JsonPrimitive(Math.round(value * scale) / scale)
+                : JsonNull.INSTANCE;
+    }
+
+    static String text(Component component) {
+        return text(component, MAX_TEXT);
+    }
+
+    /**
+     * Longer limit for screen text, book pages and TAB header/footer. Accepts any object for
+     * reflected fields.
+     */
+    static String longText(Object component) {
+        return component instanceof Component value ? text(value, MAX_LONG_TEXT) : null;
+    }
+
+    private static String text(Component component, int limit) {
         if (component == null) return null;
         String value = component.getString();
-        if (value.length() <= MAX_TEXT) return value;
-        int end = Character.isHighSurrogate(value.charAt(MAX_TEXT - 1)) ? MAX_TEXT - 1 : MAX_TEXT;
+        if (value.length() <= limit) return value;
+        int end = Character.isHighSurrogate(value.charAt(limit - 1)) ? limit - 1 : limit;
         return value.substring(0, end) + "…";
     }
 
-    private static void string(JsonObject out, String key, String value) {
+    static void string(JsonObject out, String key, String value) {
         out.add(key, value == null ? JsonNull.INSTANCE : new JsonPrimitive(value));
     }
 
     /** Anonymous screens have no simple name, so use the nearest named superclass. */
-    private static String className(Object value) {
+    static String className(Object value) {
         Class<?> type = value.getClass();
         while (type.isAnonymousClass()) type = type.getSuperclass();
         return type.getSimpleName();
     }
 
-    private static Field field(Class<?> owner, String name) {
+    static Field field(Class<?> owner, String name) {
         try {
             Field field = owner.getDeclaredField(name);
             field.setAccessible(true);
@@ -269,10 +359,20 @@ public final class Snapshot {
         }
     }
 
-    private static Object read(Field field, Object owner) {
+    static Method method(Class<?> owner, String name, Class<?>... parameters) {
         try {
-            return field == null ? null : field.get(owner);
-        } catch (IllegalAccessException denied) {
+            Method method = owner.getDeclaredMethod(name, parameters);
+            method.setAccessible(true);
+            return method;
+        } catch (ReflectiveOperationException | RuntimeException missing) {
+            return null;
+        }
+    }
+
+    static Object read(Field field, Object owner) {
+        try {
+            return field == null || owner == null ? null : field.get(owner);
+        } catch (IllegalAccessException | IllegalArgumentException denied) {
             return null;
         }
     }

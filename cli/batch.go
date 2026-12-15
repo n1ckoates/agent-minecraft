@@ -91,7 +91,16 @@ func parseStep(a []string) (step, error) {
 			return step{}, invalid
 		}
 	case "look-at":
-		if !(n == 4 || n == 3 && a[1] == "entity") {
+		if !(n == 4 && a[1] != "entity" || n == 3 && a[1] == "entity") {
+			return step{}, invalid
+		}
+	case "move":
+		if n != 3 {
+			return step{}, invalid
+		}
+		switch a[1] {
+		case "forward", "back", "left", "right", "jump":
+		default:
 			return step{}, invalid
 		}
 	case "type":
@@ -104,7 +113,7 @@ func parseStep(a []string) (step, error) {
 			return step{}, invalid
 		}
 	default:
-		counts := map[string]int{"snapshot": 1, "attack": 1, "use": 1, "slot": 2, "press": 2, "keydown": 2, "keyup": 2, "move": 3, "look": 3, "block": 4}
+		counts := map[string]int{"snapshot": 1, "attack": 1, "use": 1, "slot": 2, "press": 2, "keydown": 2, "keyup": 2, "look": 3, "block": 4}
 		if counts[a[0]] != n {
 			return step{}, invalid
 		}

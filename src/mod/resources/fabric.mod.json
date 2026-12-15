@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "agent_minecraft",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "name": "Agent Minecraft",
   "environment": "client",
   "mixins": ["agent-minecraft.mixins.json"],

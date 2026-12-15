@@ -204,7 +204,8 @@ func (s *session) launch(args []string) (object, error) {
 				continue
 			}
 			state, err := s.request([]string{"snapshot"})
-			if err != nil || state["menu"] != true {
+			// A concurrent connect can consume the first menu tick.
+			if err != nil || (state["menu"] != true && state["ready"] != true) {
 				continue
 			}
 			state["pid"] = pid
