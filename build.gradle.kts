@@ -68,4 +68,19 @@ tasks.test {
     classpath += files(defaultsDir)
 }
 
+val smoke = sourceSets.create("smoke") {
+    compileClasspath += sourceSets.main.get().output + game
+    runtimeClasspath += sourceSets.main.get().output + game + files(defaultsDir)
+}
+tasks.named<JavaCompile>(smoke.compileJavaTaskName) { options.compilerArgs.add("-proc:none") }
+tasks.register<JavaExec>("smokeTest") {
+    group = "verification"
+    description = "Render offline fixtures and check both graphics backends."
+    dependsOn("installDist")
+    classpath = smoke.runtimeClasspath
+    mainClass.set("dev.mcpreview.SmokeTest")
+    systemProperty("java.awt.headless", "true")
+    systemProperty("log4j2.configurationFile", "classpath:mcpreview-logging.xml")
+}
+
 apply(from = "gradle/update-minecraft.gradle.kts")

@@ -1,11 +1,11 @@
 ---
 name: mcpreview
-description: Preview Minecraft Java 26.4 builds, block states, items, textures and timed post effects offline with the mcpreview CLI. Use during visual development or pack diagnostics before a live client check.
+description: Preview Minecraft Java builds, block states, items, textures and timed post effects offline with the mcpreview CLI. Use during visual development or pack diagnostics before a live client check.
 ---
 
 # Minecraft previews
 
-Run `mcpreview --help` for flags. If missing from PATH, try `~/Developer/mcpreview/mcpreview`. The first build needs JDK 25 and network access. Run from the project under review. Write images to an ignored build directory or scratch space outside the pack. Read warnings on stderr and inspect the PNG at the JSON result's `path`.
+Check `mcpreview --version` against the project’s Minecraft version. Run `mcpreview --help` for flags. If missing from PATH, try `~/Developer/mcpreview/mcpreview`. The first build needs the JDK in `minecraft.properties` and network access. Run from the project under review. Write images to an ignored build directory or scratch space outside the pack. Read warnings on stderr and inspect the PNG at the JSON result's `path`.
 
 Choose the smallest preview that answers the question. Replace sample IDs, paths and coordinates with the project's own.
 
@@ -41,3 +41,5 @@ Read `views[]` and `failed` even on a nonzero exit. Inspect the labelled sheet, 
 - Use a saved world or dimension for absolute coordinates, a vanilla structure NBT or Sponge schematic for local coordinates, or TSV rows of X, Y, Z, block state and optional light separated by tabs. World arguments are eye X Y Z yaw pitch. `--feet` adds 1.62 to Y. Yaw 0 faces +Z, 180 faces −Z, positive pitch looks down. Check framing with `--fullbright`, then judge lighting without it. Raise `--distance` if clipped.
 - For depth-sensitive shaders use `world --effects`. PNGs supply flat depth. For a reveal, pass `--switch second.png --at 2` to `effect` with a same-size image. Multiple ticks keep history and produce a labelled sheet. After shader edits, check the pack and compare Vulkan (default) with `--backend opengl`.
 - Report what was rendered offline. The CPU scene includes saved block and item displays, paintings and frames from world saves or structure NBT. It omits living entities, text displays, weather and most block entity details. Poses and lighting are approximate. Pack checks cover metadata, model and texture chains, item definitions, blockstates, sounds, animation metadata and post effects. Read `check.warnings` too. Use a real client for interactions, actual visibility, animation timing or final rendering confirmation.
+
+If the target release differs, check the consuming project’s requirements before updating the tool. Follow the tool’s README for release upgrades and manual smoke checks.

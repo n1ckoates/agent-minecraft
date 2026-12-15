@@ -1,16 +1,17 @@
 # mcpreview
 
-Render Minecraft Java 26.4 assets, saved builds and post effects as PNGs from the terminal. Use it while iterating on art, camera angles and lighting. It works offline after setup, without a running client, account session, plugin or server.
+Render Minecraft Java assets, saved builds and post effects as PNGs from the terminal. Use it while iterating on art, camera angles and lighting. It works offline after setup, without a running client, account session, plugin or server.
 
 World and item views are approximations. Post effects run through the release client's shader code on a hidden GPU surface. Use [agent-minecraft](https://github.com/n1ckoates/agent-minecraft) for live scenes, players, animation timing, player input and final in-game checks.
 
 ## Setup
 
-Tested on Apple Silicon macOS with JDK 25. Use a licensed copy of Minecraft and follow the applicable game terms. First use downloads about 120 MB of verified client libraries and code into `.runtime/`. Gradle caches its dependencies separately. The GPU commands need a graphical desktop and a supported Vulkan or OpenGL device.
+Tested on Apple Silicon macOS with the JDK specified in [minecraft.properties](minecraft.properties). Use a licensed copy of Minecraft and follow the applicable game terms. First use downloads about 120 MB of verified client libraries and code into `.runtime/`. Gradle caches its dependencies separately. The GPU commands need a graphical desktop and a supported Vulkan or OpenGL device.
 
 ```sh
 ./gradlew test installDist
 ./mcpreview block 'oak_stairs[facing=south]' build/steps.png
+./mcpreview --version
 ./mcpreview --help
 ```
 
@@ -29,6 +30,22 @@ mkdir -p .agents/skills .claude/skills
 ln -s "$skill" .agents/skills/mcpreview
 ln -s "$skill" .claude/skills/mcpreview
 ```
+
+## Updating Minecraft
+
+This checkout targets one stable release at a time. `mcpreview --version` reports the tool version and its pinned requirements. Ordinary builds and launches use those pins. Run the updater separately when moving to the latest stable release.
+
+```sh
+./gradlew updateMinecraft
+git diff -- minecraft.properties
+# Switch to the listed JDK if it changed.
+./gradlew test installDist
+./gradlew smokeTest
+```
+
+The updater checks Mojang's release metadata before changing the file. The installer selects exactly the libraries for that release. The build regenerates default block states when the pins change.
+
+The manual smoke test generates a pack, a structure and an Anvil save in `build/smoke/`. It exercises the installed CLI, including broken inputs, item views, saved displays, camera batches and real post effects on Vulkan and OpenGL. It needs both GPU backends. Inspect `build/smoke/contact-sheet.png` for visual changes the numeric checks might miss. This task replaces its output directory on each run and stays outside `test` and `build`.
 
 ## Commands
 
