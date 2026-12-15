@@ -1,4 +1,0 @@
-interface:
-  display_name: "Minecraft Preview"
-  short_description: "Render builds and Minecraft packs offline"
-  default_prompt: "Use $mcpreview to render and inspect this Minecraft build or resource pack."

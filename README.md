@@ -1,12 +1,35 @@
 # agent-minecraft
 
-Control real Minecraft Java Edition clients from a terminal. Inspect the player's view of a multiplayer game, exercise interactions, and save the game's rendered frames. Designed for agents running manual checks during development.
+Control real Minecraft Java Edition clients and render offline previews from one CLI. Preview a build or check a pack while iterating. Then connect a hidden client to verify the exact player experience. Both modes target **Minecraft 26.4** and require **Java 25** on PATH.
 
-Each session runs the official Minecraft client with Fabric Loader and a small client-only control mod. The server belongs to the project under test. No server plugin is required.
+```sh
+agent-minecraft --version
+agent-minecraft preview block 'oak_stairs[facing=south]' build/steps.png
+agent-minecraft preview check --pack pack
+agent-minecraft --session scout launch --foreground --player Scout
+```
 
-## Setup
+- [Offline previews](docs/preview.md) render blocks, worlds, items and textures, inspect saves, and run post effects through Minecraft’s shader code. No client or server starts.
+- [Live sessions](#first-session) run the official client with Fabric Loader and a client-only control mod. The project supplies the server. No server plugin is required.
+- [Agent skill](skills/agent-minecraft/SKILL.md) covers both workflows. [Releases](docs/releases.md) explains versioning and publishing.
 
-Tested on Apple Silicon macOS with Go 1.24 or newer, the JDK specified in [minecraft.properties](minecraft.properties) and a graphical desktop. Use a licensed copy of Minecraft and follow the applicable game terms. An empty Minecraft installation needs about 600 MB of game files. Gradle caches its own dependencies separately.
+## Installation
+
+The combined distribution starts at 0.2.0. Until that release is published, use the source build below. Use a licensed copy of Minecraft and follow the applicable game terms.
+
+```sh
+# Once released, run on demand or install globally.
+npx agent-minecraft@latest --version
+npm install -g agent-minecraft@latest
+```
+
+Use the same install command to update, or replace `latest` with an exact version for a repeatable setup. Keep npm optional dependencies enabled. The launcher selects a matching binary without running an install script. Each native binary contains the control mod and the offline renderer. No Go, Gradle or source checkout is needed.
+
+Standalone binaries for macOS (Apple Silicon and Intel) and Linux x64 are also built for [GitHub Releases](https://github.com/n1ckoates/agent-minecraft/releases). Verify the download against `SHA256SUMS`, rename it to `agent-minecraft`, mark it executable and put it on PATH. macOS Apple Silicon is the primary tested platform. The client and GPU effects need a graphical desktop. Recording additionally requires FFmpeg.
+
+## Build from source
+
+Use Go 1.24 or newer and JDK 25. Node 24 and npm are needed only for packaging and its tests.
 
 ```sh
 ./gradlew test installDist
@@ -21,7 +44,7 @@ mkdir -p ~/.local/bin
 ln -s "$PWD/agent-minecraft" ~/.local/bin/agent-minecraft
 ```
 
-The [agent skill](skills/agent-minecraft/SKILL.md) can be linked independently in each project. Run the relevant commands from the consuming project, adjusting the checkout path as needed.
+The [agent skill](skills/agent-minecraft/SKILL.md) can be linked independently in each project. For a global npm installation, use `skill="$(npm root -g)/agent-minecraft/skills/agent-minecraft"` instead of the first line below. Run the relevant commands from the consuming project, adjusting the checkout path as needed.
 
 ```sh
 skill="$HOME/Developer/agent-minecraft/skills/agent-minecraft"
@@ -30,15 +53,15 @@ ln -s "$skill" .agents/skills/agent-minecraft
 ln -s "$skill" .claude/skills/agent-minecraft
 ```
 
-Open a new agent session and ask it to use the agent-minecraft skill. The links follow changes in this checkout. After changing the Go CLI or Java mod, rerun `./gradlew test installDist` and relaunch clients.
+Open a new agent session and ask it to use the agent-minecraft skill. The links follow changes in this checkout. After changing the Go CLI, preview module or Java mod, rerun `./gradlew test installDist` and relaunch clients.
 
 ## Shared Minecraft files
 
-The installer uses the Minecraft Launcher's directory by default. On macOS this is `~/Library/Application Support/minecraft`, on Linux `~/.minecraft`. Set `MINECRAFT_HOME` to an absolute directory to use a custom installation or a disposable test cache. Use the same directory for both tools.
+The installer uses the Minecraft Launcher's directory by default. On macOS this is `~/Library/Application Support/minecraft`, on Linux `~/.minecraft`. Set `MINECRAFT_HOME` to an absolute directory to use a custom installation or a disposable test cache. Both modes use this cache. An empty cache needs about 120 MB for previews and about 600 MB total for live clients.
 
-The installer checks each file against the pinned release. It reuses `versions/<id>/<id>.jar`, `versions/<id>/<id>.json` and Maven paths under `libraries/`. Fabric JARs also live in `libraries/`. The game reads `assets/indexes/` and `assets/objects/` directly. The Fabric profile, extracted natives and optional FFmpeg remain local to the checkout. Each launch rechecks shared files and uses a separate game directory under `.sessions/`.
+The installer checks each file against the pinned release. It reuses `versions/<id>/<id>.jar`, `versions/<id>/<id>.json` and Maven paths under `libraries/`. Fabric JARs also live in `libraries/`. The game reads `assets/indexes/` and `assets/objects/` directly. Private tool files live under `~/.agent-minecraft` by default. Set `AGENT_MINECRAFT_HOME` to an absolute directory to isolate them. This includes the renderer, Fabric profile, extracted natives, optional FFmpeg and sessions. Each launch rechecks shared files and uses a separate game directory under `.sessions/`.
 
-Missing files are copied from matching old checkout downloads when available, otherwise downloaded. Each file is verified before publication. Concurrent installs can share a directory on a filesystem supporting hard links. An existing file is never replaced. A different revision of the version JSON is left in place and the pinned copy goes under `.runtime/metadata/`. If an asset index ID has been reused, the game gets a private index under `.runtime/asset-views/` linked to the shared objects. For other conflicts the installer reports the path. Use a separate `MINECRAFT_HOME` if you want to keep a modified installation. No launcher accounts, profiles, worlds or settings are needed.
+Missing files are downloaded as needed. Each file is verified before publication. Concurrent installs can share a directory on a filesystem supporting hard links. An existing file is never replaced. A different revision of the version JSON is left in place and the pinned copy goes under `.runtime/metadata/`. If an asset index ID has been reused, the game gets a private index under `.runtime/asset-views/` linked to the shared objects. For other conflicts the installer reports the path. Use a separate `MINECRAFT_HOME` if you want to keep a modified installation. No launcher accounts, profiles, worlds or settings are needed.
 
 ## Updating Minecraft
 
@@ -46,17 +69,18 @@ This checkout targets one stable release at a time. `agent-minecraft --version` 
 
 ```sh
 ./gradlew updateMinecraft
-git diff -- minecraft.properties
+git diff -- package.json
+git status --short .changeset
 # Switch to the listed JDK if it changed.
 ./gradlew test installDist
-./gradlew smokeTest
+./gradlew :smokeTest :preview:smokeTest
 ```
 
 The updater checks Mojang's release metadata and a compatible stable Fabric Loader before changing the file. Rebuild and relaunch clients after a change. Startup checks the private Minecraft members used by snapshots before opening the control socket. If a member moved, the error identifies each affected feature and the client log.
 
-The manual smoke test opens a hidden client, checks the title screen, events, diagnostics, screenshots and video, then closes it. It needs a graphical session and FFmpeg with libx264. Reports and captures go in `build/smoke/<session>/`.
+A change to the Minecraft release also creates a major change file. The preview smoke test generates disposable fixtures and checks Vulkan and OpenGL. Inspect `preview/build/smoke/contact-sheet.png`. The live smoke test opens a hidden client, checks the title screen, events, diagnostics, screenshots and video, then closes it. It needs a graphical session and FFmpeg with libx264. Reports and captures go in `build/smoke/<session>/`.
 
-For multiplayer checks, start a disposable offline-mode server bound to loopback separately. Run `./gradlew smokeTest -Pserver=127.0.0.1:25587` with its port. Use a spawn with room to move and a nearby entity. The client accepts server packs, sends `/list` to elicit chat, checks TAB, movement, inventory and targeting, records in-world footage and reconnects. An item in the inventory and a server pack give the most coverage. Review warnings and skipped checks in `report.json`. Neither smoke path runs during `test` or `build`.
+For multiplayer checks, start a disposable offline-mode server bound to loopback separately. Run `./gradlew :smokeTest -Pserver=127.0.0.1:25587` with its port. Use a spawn with room to move and a nearby entity. The client accepts server packs, sends `/list` to elicit chat, checks TAB, movement, inventory and targeting, records in-world footage and reconnects. An item in the inventory and a server pack give the most coverage. Review warnings and skipped checks in `report.json`. Neither smoke path runs during `test` or `build`.
 
 ## First session
 
@@ -93,9 +117,10 @@ Prefix each command with `agent-minecraft [--session NAME]`. Commands emit JSON 
 
 | Command | Behavior |
 | --- | --- |
+| `preview --help` | Show [offline rendering and inspection commands](docs/preview.md). |
 | `install` | Fetch and cache the client, libraries, loader and assets. The repository launcher also bootstraps on first use. |
 | `launch [--foreground] [--headed] [--player NAME]` | Start an isolated, muted client with Moody brightness. Use `--headed` to show it. |
-| `sessions` | List running clients in this checkout with names, PIDs and log paths. |
+| `sessions` | List running clients in the current tool home with names, PIDs and log paths. |
 | `connect localhost[:PORT]` | Join from the title screen and wait for player control. Default port 25565. |
 | `disconnect`, `reconnect` | Return to the title screen, or rejoin the last address in this client. Disconnect first to switch servers. |
 | `snapshot` | Read the current client state, including GUI, world, player, hotbar, equipment, nearby entities, effects, title, action bar and chat. |
@@ -176,7 +201,7 @@ agent-minecraft --session scout batch "move forward 20" "look 90 0" "wait ticks 
 agent-minecraft --session scout record stop
 ```
 
-Use a working FFmpeg with libx264 for MP4 or libvpx for WebM. The tool checks the absolute path in `AGENT_MINECRAFT_FFMPEG`, then the checkout's `.runtime/bin/ffmpeg`, then PATH. Set the override before launching the client and keep it set for subsequent commands. Only recording needs FFmpeg.
+Use a working FFmpeg with libx264 for MP4 or libvpx for WebM. The tool checks the absolute path in `AGENT_MINECRAFT_FFMPEG`, then the tool home's `.runtime/bin/ffmpeg`, then PATH. Set the override before launching the client and keep it set for subsequent commands. Only recording needs FFmpeg.
 
 The client captures the game framebuffer including HUD and shaders. Recording is silent, defaults to 30 fps and accepts 1–60 fps. Leave the window size fixed. Stop before closing. The completed video replaces the requested path at stop. `frames` counts output frames, `capturedFrames` counts actual game samples. Under load the encoder repeats frames to preserve elapsed time. A higher output rate cannot restore missing motion.
 
@@ -191,6 +216,6 @@ Server events and rendering advance independently. A pack may equip an item afte
 ## Internals and limits
 
 - The native Go CLI resolves downloads, launches a JVM per game session, handles files and speaks newline-delimited JSON over the local socket. Subsequent commands reuse that JVM. A Fabric mixin dispatches commands on the Minecraft tick thread through a Unix socket in a private session directory. Commands within one session run serially. The client disables pointer capture so background sessions can coexist.
-- Session files and logs live in `.sessions/NAME/`. Check `client.log` on startup or connection failures. Keep checkout paths short enough for Unix sockets.
+- Session files and logs live in `~/.agent-minecraft/.sessions/NAME/` by default. Check `client.log` on startup or connection failures. If the socket path is too long, choose a shorter `AGENT_MINECRAFT_HOME`.
 - `./gradlew test` runs unit tests without launching Minecraft. `./gradlew installDist` also compiles the mod against the downloaded game. Live checks are manual and need a display. Keep project-specific scenarios in their own repositories.
-- v1 targets a local desktop. Windows hosts, authenticated multiplayer, singleplayer creation, navigation and a public SDK are outside this release. For offline rendering use [mcpreview](https://github.com/n1ckoates/mcpreview).
+- This tool targets a local desktop. Windows hosts, authenticated multiplayer, singleplayer creation, navigation and a public SDK are outside this release.

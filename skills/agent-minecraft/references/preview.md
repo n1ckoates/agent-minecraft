@@ -1,25 +1,20 @@
----
-name: mcpreview
-description: Preview Minecraft Java builds, block states, items, textures and timed post effects offline with the mcpreview CLI. Use during visual development or pack diagnostics before a live client check.
----
+# Offline previews
 
-# Minecraft previews
-
-Check `mcpreview --version` against the project’s Minecraft version. Run `mcpreview --help` for flags. If missing from PATH, try `~/Developer/mcpreview/mcpreview`. The first build needs the JDK in `minecraft.properties` and network access for missing dependencies. Run from the project under review. Write images to an ignored build directory or scratch space outside the pack. Read warnings on stderr and inspect the PNG at the JSON result's `path`.
+Run `agent-minecraft preview --help` for flags. Write images to an ignored build directory outside the pack. Read warnings on stderr and inspect the PNG at the JSON result’s `path`.
 
 Choose the smallest preview that answers the question. Replace sample IDs, paths and coordinates with the project's own.
 
 ```sh
-mcpreview texture block/stone build/pixels.png --scale 12
-mcpreview block 'oak_stairs[facing=south]' build/stairs.png
-mcpreview item demo:camera build/held.png --pack pack --view firstperson --cooldown 0.5
-mcpreview model demo:item/camera build/model.png --pack pack
-mcpreview world scene.tsv build/hall.png 0.5 64 19.5 180 -6 --feet --pack pack
-mcpreview world scene.tsv build/finder.png 0.5 64 19.5 180 -6 --feet --pack pack --effects demo:grade,demo:finder
-mcpreview effect demo:flash build/hall.png build/timing.png --pack pack --ticks 0,2,5,9,15,30
-mcpreview check --pack pack
-mcpreview inspect ./world 10 65 -3
-mcpreview slice ./world --y 65 --center 10,-3 --radius 24 --out build/plan.png
+agent-minecraft preview texture block/stone build/pixels.png --scale 12
+agent-minecraft preview block 'oak_stairs[facing=south]' build/stairs.png
+agent-minecraft preview item demo:camera build/held.png --pack pack --view firstperson --cooldown 0.5
+agent-minecraft preview model demo:item/camera build/model.png --pack pack
+agent-minecraft preview world scene.tsv build/hall.png 0.5 64 19.5 180 -6 --feet --pack pack
+agent-minecraft preview world scene.tsv build/finder.png 0.5 64 19.5 180 -6 --feet --pack pack --effects demo:grade,demo:finder
+agent-minecraft preview effect demo:flash build/hall.png build/timing.png --pack pack --ticks 0,2,5,9,15,30
+agent-minecraft preview check --pack pack
+agent-minecraft preview inspect ./world 10 65 -3
+agent-minecraft preview slice ./world --y 65 --center 10,-3 --radius 24 --out build/plan.png
 ```
 
 For multiple views of one save, use a batch to share world reads and block model baking.
@@ -32,7 +27,7 @@ cat >build/views.json <<'EOF'
   {"name":"reverse","position":[0.5,64,19.5],"yaw":0,"pitch":5,"fullbright":true}
 ]
 EOF
-mcpreview world ./world --views build/views.json --feet --out build/views --contact-sheet
+agent-minecraft preview world ./world --views build/views.json --feet --out build/views --contact-sheet
 ```
 
 Read `views[]` and `failed` even on a nonzero exit. Inspect the labelled sheet, then open individual frames. Use `slice` to plan cameras, spot blocked routes or review a floor. North is up. `inspect` distinguishes missing chunks from air. Work from a stopped save or copy.
