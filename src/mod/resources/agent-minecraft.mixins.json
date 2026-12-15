@@ -1,7 +1,7 @@
 {
   "required": true,
   "package": "dev.agentmc.mod.mixin",
-  "compatibilityLevel": "JAVA_25",
+  "compatibilityLevel": "JAVA_${jdk}",
   "client": ["MinecraftMixin", "MouseMixin", "SoundMixin", "ChatMixin", "ConnectionMixin"],
   "injectors": {"defaultRequire": 1}
 }

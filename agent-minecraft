@@ -2,7 +2,8 @@
 set -eu
 root=$(dirname "$(realpath "$0")")
 dist="$root/build/install/agent-minecraft"
-if [ ! -x "$dist/bin/agent-minecraft" ] || [ ! -f "$dist/mod/agent-minecraft-mod.jar" ]; then
+if [ ! -x "$dist/bin/agent-minecraft" ] || [ ! -f "$dist/mod/agent-minecraft-mod.jar" ] ||
+   ! cmp -s "$root/minecraft.properties" "$dist/minecraft.properties"; then
     (cd "$root" && ./gradlew -q installDist) >&2
 fi
 exec "$dist/bin/agent-minecraft" "$@"

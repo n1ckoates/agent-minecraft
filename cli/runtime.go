@@ -33,20 +33,8 @@ type RuntimeFiles struct {
 }
 
 const (
-	minecraftVersion = "26.4"
-	loaderVersion    = "0.20.1"
-	knotMainClass    = "net.fabricmc.loader.impl.launch.knot.KnotClient"
-
-	// Pinning the version JSON pins the client, libraries and assets, which it lists by hash.
-	versionSHA1 = "3a6156214e8e872d28b5b9e8a0ec6d668db7508c"
-	versionURL  = "https://piston-meta.mojang.com/v1/packages/" + versionSHA1 + "/" + minecraftVersion + ".json"
-	profileURL  = "https://meta.fabricmc.net/v2/versions/loader/" + minecraftVersion + "/" + loaderVersion + "/profile/json"
-	objectsURL  = "https://resources.download.minecraft.net/"
-
-	// The profile lists hashes for every library except the loader itself.
-	loaderName = "net.fabricmc:fabric-loader:" + loaderVersion
-	loaderSHA1 = "7c7f9831e9f27b303d5d08decb5f4258a9f03296"
-	loaderSize = 1_988_880
+	knotMainClass = "net.fabricmc.loader.impl.launch.knot.KnotClient"
+	objectsURL    = "https://resources.download.minecraft.net/"
 
 	maxMetadata     = 8 << 20
 	parallel        = 24
@@ -102,6 +90,10 @@ type rule struct {
 }
 
 type versionJSON struct {
+	ID   string `json:"id"`
+	Java struct {
+		Major int `json:"majorVersion"`
+	} `json:"javaVersion"`
 	AssetIndex struct {
 		ID string `json:"id"`
 		download
@@ -129,9 +121,10 @@ type fabricLibraryJSON struct {
 }
 
 type profileJSON struct {
-	MainClass string              `json:"mainClass"`
-	Libraries []fabricLibraryJSON `json:"libraries"`
-	Arguments struct {
+	InheritsFrom string              `json:"inheritsFrom"`
+	MainClass    string              `json:"mainClass"`
+	Libraries    []fabricLibraryJSON `json:"libraries"`
+	Arguments    struct {
 		JVM []string `json:"jvm"`
 	} `json:"arguments"`
 }
@@ -146,7 +139,7 @@ type assetIndexJSON struct {
 // installRuntime fetches and verifies the pinned client, libraries, loader and assets under
 // root, an absolute .runtime directory. After one fully verified install, later calls trust
 // file sizes and need no network for files already present.
-func installRuntime(root string) (RuntimeFiles, error) {
+func (p release) installRuntime(root string) (RuntimeFiles, error) {
 	installMu.Lock()
 	defer installMu.Unlock()
 	if !filepath.IsAbs(root) {
@@ -165,7 +158,7 @@ func installRuntime(root string) (RuntimeFiles, error) {
 		return RuntimeFiles{}, fmt.Errorf("lock %s: %w", lock.Name(), err)
 	}
 	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
-	return install(context.Background(), newHTTPClient(), root, osName(runtime.GOOS), archName(runtime.GOARCH))
+	return p.install(context.Background(), newHTTPClient(), root, osName(runtime.GOOS), archName(runtime.GOARCH))
 }
 
 func newHTTPClient() *http.Client {
@@ -187,11 +180,12 @@ func httpsRedirects(request *http.Request, via []*http.Request) error {
 	return nil
 }
 
-func install(ctx context.Context, client *http.Client, root, goos, arch string) (RuntimeFiles, error) {
+func (p release) install(ctx context.Context, client *http.Client, root, goos, arch string) (RuntimeFiles, error) {
 	fabric := filepath.Join(root, "fabric")
 	assets := filepath.Join(root, "assets")
 
-	versionItem, err := newItem(filepath.Join(root, minecraftVersion+".json"), versionURL, versionSHA1, -1)
+	versionURL := "https://piston-meta.mojang.com/v1/packages/" + p.versionSHA1 + "/" + p.minecraftVersion + ".json"
+	versionItem, err := newItem(filepath.Join(root, p.minecraftVersion+".json"), versionURL, p.versionSHA1, -1)
 	if err != nil {
 		return RuntimeFiles{}, err
 	}
@@ -203,8 +197,12 @@ func install(ctx context.Context, client *http.Client, root, goos, arch string) 
 		return RuntimeFiles{}, err
 	}
 
+	if version.ID != p.minecraftVersion || version.Java.Major != p.java {
+		return RuntimeFiles{}, fmt.Errorf("metadata for %s (Java %d) disagrees with minecraft.properties", version.ID, version.Java.Major)
+	}
+	profileURL := "https://meta.fabricmc.net/v2/versions/loader/" + p.minecraftVersion + "/" + p.loaderVersion + "/profile/json"
 	profileItem, err := newItem(
-		filepath.Join(fabric, "profile-"+loaderVersion+"-"+minecraftVersion+".json"), profileURL, "", -1)
+		filepath.Join(fabric, "profile-"+p.loaderVersion+"-"+p.minecraftVersion+".json"), profileURL, "", -1)
 	if err != nil {
 		return RuntimeFiles{}, err
 	}
@@ -214,6 +212,9 @@ func install(ctx context.Context, client *http.Client, root, goos, arch string) 
 	var profile profileJSON
 	if err := readJSON(profileItem.path, &profile); err != nil {
 		return RuntimeFiles{}, err
+	}
+	if profile.InheritsFrom != p.minecraftVersion {
+		return RuntimeFiles{}, fmt.Errorf("Fabric profile targets Minecraft %s, expected %s", profile.InheritsFrom, p.minecraftVersion)
 	}
 	if profile.MainClass != knotMainClass {
 		return RuntimeFiles{}, fmt.Errorf("unexpected Fabric main class %q", profile.MainClass)
@@ -246,7 +247,7 @@ func install(ctx context.Context, client *http.Client, root, goos, arch string) 
 		}
 	}
 	for _, library := range profile.Libraries {
-		resolved, err := fabricLibrary(filepath.Join(fabric, "libraries"), library)
+		resolved, err := p.fabricLibrary(filepath.Join(fabric, "libraries"), library)
 		if err != nil {
 			return RuntimeFiles{}, err
 		}
@@ -293,7 +294,7 @@ func install(ctx context.Context, client *http.Client, root, goos, arch string) 
 
 	// After one fully verified install, sizes are enough to spot missing or truncated files.
 	marker := filepath.Join(root, ".verified")
-	stamp := versionSHA1 + " " + loaderSHA1 + " " + goos + " " + arch
+	stamp := p.stamp(goos, arch)
 	existing, err := os.ReadFile(marker)
 	verified := err == nil && string(existing) == stamp
 	if err := fetchAll(ctx, client, wanted, verified); err != nil {
@@ -328,7 +329,7 @@ func install(ctx context.Context, client *http.Client, root, goos, arch string) 
 		Assets:           assets,
 		AssetIndex:       assetIndex,
 		MainClass:        knotMainClass,
-		MinecraftVersion: minecraftVersion,
+		MinecraftVersion: p.minecraftVersion,
 	}, nil
 }
 
@@ -474,7 +475,7 @@ func inside(root, relative string) (string, error) {
 	return path, nil
 }
 
-func fabricLibrary(root string, library fabricLibraryJSON) (item, error) {
+func (p release) fabricLibrary(root string, library fabricLibraryJSON) (item, error) {
 	relative, err := mavenPath(library.Name)
 	if err != nil {
 		return item{}, err
@@ -484,8 +485,8 @@ func fabricLibrary(root string, library fabricLibraryJSON) (item, error) {
 		return item{}, err
 	}
 	url := library.URL + relative
-	if library.Name == loaderName {
-		return newItem(path, url, loaderSHA1, loaderSize)
+	if library.Name == "net.fabricmc:fabric-loader:"+p.loaderVersion {
+		return newItem(path, url, p.loaderSHA1, p.loaderSize)
 	}
 	if library.SHA1 == nil || library.Size == nil {
 		return item{}, fmt.Errorf("no published hash for %s", library.Name)

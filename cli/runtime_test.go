@@ -234,19 +234,28 @@ func TestFetchAllStopsAtTheFirstFailure(t *testing.T) {
 	}
 }
 
+func currentRelease(t *testing.T) release {
+	t.Helper()
+	pins, err := readRelease("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pins
+}
+
 // Reuses this checkout's existing .runtime without changing it.
 func TestReusesAnInstalledRuntimeWithoutWritesOrOutput(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".runtime"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(root, ".verified")); err != nil {
+	if !isCurrentCache(t, root) {
 		t.Skip("no verified .runtime in this checkout")
 	}
 	before := snapshotTree(t, root)
 	start := time.Now()
 	files := captureStdout(t, func() RuntimeFiles {
-		files, err := installRuntime(root)
+		files, err := currentRelease(t).installRuntime(root)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -275,7 +284,7 @@ func TestColdInstallIntoScratch(t *testing.T) {
 	}
 	start := time.Now()
 	files := captureStdout(t, func() RuntimeFiles {
-		files, err := installRuntime(root)
+		files, err := currentRelease(t).installRuntime(root)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -284,7 +293,7 @@ func TestColdInstallIntoScratch(t *testing.T) {
 	t.Logf("cold install took %v", time.Since(start))
 	checkRuntime(t, root, files)
 	marker, _ := os.ReadFile(filepath.Join(root, ".verified"))
-	want := versionSHA1 + " " + loaderSHA1 + " " + osName(runtime.GOOS) + " " + archName(runtime.GOARCH)
+	want := currentRelease(t).stamp(osName(runtime.GOOS), archName(runtime.GOARCH))
 	if string(marker) != want {
 		t.Errorf("marker = %q", marker)
 	}
@@ -295,7 +304,7 @@ func TestColdInstallIntoScratch(t *testing.T) {
 	}
 
 	start = time.Now()
-	again, err := installRuntime(root)
+	again, err := currentRelease(t).installRuntime(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,8 +316,8 @@ func TestColdInstallIntoScratch(t *testing.T) {
 	// The same layout as this checkout's runtime, when one is installed.
 	existing, err := filepath.Abs(filepath.Join("..", ".runtime"))
 	if err == nil {
-		if _, err := os.Stat(filepath.Join(existing, ".verified")); err == nil {
-			reference, err := installRuntime(existing)
+		if isCurrentCache(t, existing) {
+			reference, err := currentRelease(t).installRuntime(existing)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -319,9 +328,14 @@ func TestColdInstallIntoScratch(t *testing.T) {
 	}
 }
 
+func isCurrentCache(t *testing.T, root string) bool {
+	data, err := os.ReadFile(filepath.Join(root, ".verified"))
+	return err == nil && string(data) == currentRelease(t).stamp(osName(runtime.GOOS), archName(runtime.GOARCH))
+}
+
 func checkRuntime(t *testing.T, root string, files RuntimeFiles) {
 	t.Helper()
-	if files.MainClass != knotMainClass || files.MinecraftVersion != minecraftVersion {
+	if files.MainClass != knotMainClass || files.MinecraftVersion != currentRelease(t).minecraftVersion {
 		t.Errorf("unexpected main class or version: %+v", files)
 	}
 	if files.Assets != filepath.Join(root, "assets") || files.AssetIndex == "" {
@@ -346,6 +360,7 @@ func checkRuntime(t *testing.T, root string, files RuntimeFiles) {
 		}
 		keys[entry] = true
 	}
+	loaderVersion := currentRelease(t).loaderVersion
 	loader := filepath.Join(root, "fabric", "libraries", "net", "fabricmc", "fabric-loader",
 		loaderVersion, "fabric-loader-"+loaderVersion+".jar")
 	if !keys[loader] {

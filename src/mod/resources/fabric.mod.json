@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "agent_minecraft",
-  "version": "0.2.0",
+  "version": "${toolVersion}",
   "name": "Agent Minecraft",
   "environment": "client",
   "mixins": ["agent-minecraft.mixins.json"],
-  "depends": { "fabricloader": ">=0.20.1", "minecraft": "26.4", "java": ">=25" }
+  "depends": { "fabricloader": ">=${loader}", "minecraft": "${minecraft}", "java": ">=${jdk}" }
 }

@@ -9,11 +9,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
 const help = `agent-minecraft [--session NAME] COMMAND
-  install                              cache Minecraft 26.4 and Fabric
+  --version                            report the tool and pinned game versions
+  install                              cache the pinned Minecraft and Fabric runtime
   launch [--foreground] [--headed] [--player NAME]
   sessions                             list running clients
   connect 127.0.0.1[:PORT]             join trusted local server, accept its packs
@@ -41,6 +43,8 @@ const help = `agent-minecraft [--session NAME] COMMAND
   batch [--bail] "cmd" ...             timed steps, or JSON arrays via stdin
 Default session is "default". Launch hides the window unless --headed is specified.
 `
+
+var toolVersion = "dev" // supplied by Gradle
 
 type object = map[string]any
 
@@ -117,13 +121,26 @@ func run(args []string) error {
 
 func (s *session) execute(a []string) (object, error) {
 	switch a[0] {
-	case "install", "sessions", "close", "disconnect", "reconnect":
+	case "--version", "install", "sessions", "close", "disconnect", "reconnect":
 		if len(a) != 1 {
 			return nil, fmt.Errorf("usage: %s", a[0])
 		}
 		switch a[0] {
+		case "--version":
+			p, err := readRelease(s.root)
+			if err != nil {
+				return nil, err
+			}
+			return object{"tool": "agent-minecraft", "version": toolVersion, "minecraft": p.minecraftVersion, "fabricLoader": p.loaderVersion, "java": p.java}, nil
 		case "install":
-			_, err := installRuntime(filepath.Join(s.root, ".runtime"))
+			rt, err := s.runtime()
+			if err != nil {
+				return nil, err
+			}
+			// The build consumes the launcher's exact ordered classpath, never the cache directory.
+			if out := os.Getenv("AGENT_BUILD_CLASSPATH"); out != "" {
+				err = os.WriteFile(out, []byte(strings.Join(rt.Classpath, string(os.PathListSeparator))), 0644)
+			}
 			return object{"ok": true}, err
 		case "sessions":
 			return listSessions(s.root)

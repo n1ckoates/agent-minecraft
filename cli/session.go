@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"crypto/md5"
 	"errors"
 	"fmt"
@@ -135,7 +136,7 @@ func (s *session) launch(args []string) (object, error) {
 	if err = os.Remove(s.socket); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	rt, err := installRuntime(filepath.Join(s.root, ".runtime"))
+	rt, err := s.runtime()
 	if err != nil {
 		return nil, err
 	}
@@ -195,10 +196,10 @@ func (s *session) launch(args []string) (object, error) {
 			cmd.Process.Signal(syscall.SIGTERM)
 			return nil, errors.New("launch interrupted")
 		case <-s.exited:
-			return nil, fmt.Errorf("client exited during startup, see %s", s.log)
+			return nil, s.startupError("client exited during startup")
 		case <-until:
 			cmd.Process.Signal(syscall.SIGTERM)
-			return nil, fmt.Errorf("client startup timed out, see %s", s.log)
+			return nil, s.startupError("client startup timed out")
 		case <-timer.C:
 			if _, err := os.Stat(s.socket); err != nil {
 				continue
@@ -215,6 +216,35 @@ func (s *session) launch(args []string) (object, error) {
 			return state, nil
 		}
 	}
+}
+
+// Minecraft repeats the exception in its crash report. Show only the first
+// compatibility report, without forwarding arbitrary log lines to the caller.
+func (s *session) startupError(reason string) error {
+	const marker = "AGENT_MINECRAFT_ACCESS: "
+	var report []string
+	if log, err := os.Open(s.log); err == nil {
+		defer log.Close()
+		lines := bufio.NewScanner(log)
+		lines.Buffer(nil, 1024*1024)
+		for lines.Scan() {
+			_, detail, found := strings.Cut(lines.Text(), marker)
+			if !found {
+				if len(report) > 0 {
+					break
+				}
+				continue
+			}
+			if len(report) > 0 && strings.HasPrefix(detail, "Minecraft ") {
+				break
+			}
+			report = append(report, detail)
+		}
+	}
+	if len(report) > 0 {
+		reason += "\n" + strings.Join(report, "\n")
+	}
+	return fmt.Errorf("%s\nSee %s", reason, s.log)
 }
 
 func (s *session) waitForeground() error {
