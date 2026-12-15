@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -51,8 +52,25 @@ func readRelease(project string) (release, error) {
 	return pins, nil
 }
 
-func (p release) stamp(goos, arch string) string {
-	return p.versionSHA1 + " " + p.loaderSHA1 + " " + goos + " " + arch
+func minecraftHome() (string, error) {
+	if dir := os.Getenv("MINECRAFT_HOME"); dir != "" {
+		if !filepath.IsAbs(dir) {
+			return "", errors.New("MINECRAFT_HOME must be absolute")
+		}
+		return filepath.Clean(dir), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	switch runtime.GOOS {
+	case "darwin":
+		return filepath.Join(home, "Library", "Application Support", "minecraft"), nil
+	case "windows":
+		return filepath.Join(os.Getenv("APPDATA"), ".minecraft"), nil
+	default:
+		return filepath.Join(home, ".minecraft"), nil
+	}
 }
 
 func (s *session) runtime() (RuntimeFiles, error) {
@@ -60,5 +78,9 @@ func (s *session) runtime() (RuntimeFiles, error) {
 	if err != nil {
 		return RuntimeFiles{}, err
 	}
-	return p.installRuntime(filepath.Join(s.root, ".runtime"))
+	shared, err := minecraftHome()
+	if err != nil {
+		return RuntimeFiles{}, err
+	}
+	return p.installRuntime(shared, filepath.Join(s.root, ".runtime"))
 }

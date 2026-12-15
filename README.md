@@ -6,7 +6,7 @@ Each session runs the official Minecraft client with Fabric Loader and a small c
 
 ## Setup
 
-Tested on Apple Silicon macOS with Go 1.24 or newer, the JDK specified in [minecraft.properties](minecraft.properties) and a graphical desktop. Use a licensed copy of Minecraft and follow the applicable game terms. The initial build downloads about 600 MB of game files into this checkout. Gradle caches its own dependencies separately.
+Tested on Apple Silicon macOS with Go 1.24 or newer, the JDK specified in [minecraft.properties](minecraft.properties) and a graphical desktop. Use a licensed copy of Minecraft and follow the applicable game terms. An empty Minecraft installation needs about 600 MB of game files. Gradle caches its own dependencies separately.
 
 ```sh
 ./gradlew test installDist
@@ -31,6 +31,14 @@ ln -s "$skill" .claude/skills/agent-minecraft
 ```
 
 Open a new agent session and ask it to use the agent-minecraft skill. The links follow changes in this checkout. After changing the Go CLI or Java mod, rerun `./gradlew test installDist` and relaunch clients.
+
+## Shared Minecraft files
+
+The installer uses the Minecraft Launcher's directory by default. On macOS this is `~/Library/Application Support/minecraft`, on Linux `~/.minecraft`. Set `MINECRAFT_HOME` to an absolute directory to use a custom installation or a disposable test cache. Use the same directory for both tools.
+
+The installer checks each file against the pinned release. It reuses `versions/<id>/<id>.jar`, `versions/<id>/<id>.json` and Maven paths under `libraries/`. Fabric JARs also live in `libraries/`. The game reads `assets/indexes/` and `assets/objects/` directly. The Fabric profile, extracted natives and optional FFmpeg remain local to the checkout. Each launch rechecks shared files and uses a separate game directory under `.sessions/`.
+
+Missing files are copied from matching old checkout downloads when available, otherwise downloaded. Each file is verified before publication. Concurrent installs can share a directory on a filesystem supporting hard links. An existing file is never replaced. A different revision of the version JSON is left in place and the pinned copy goes under `.runtime/metadata/`. If an asset index ID has been reused, the game gets a private index under `.runtime/asset-views/` linked to the shared objects. For other conflicts the installer reports the path. Use a separate `MINECRAFT_HOME` if you want to keep a modified installation. No launcher accounts, profiles, worlds or settings are needed.
 
 ## Updating Minecraft
 
@@ -183,6 +191,6 @@ Server events and rendering advance independently. A pack may equip an item afte
 ## Internals and limits
 
 - The native Go CLI resolves downloads, launches a JVM per game session, handles files and speaks newline-delimited JSON over the local socket. Subsequent commands reuse that JVM. A Fabric mixin dispatches commands on the Minecraft tick thread through a Unix socket in a private session directory. Commands within one session run serially. The client disables pointer capture so background sessions can coexist.
-- Session files and logs live in `.sessions/NAME/`. Check `client.log` on startup or connection failures. Keep checkout paths short enough for Unix sockets. Game files live in `.runtime/`. Remove its `.verified` marker to recheck hashes after suspected cache corruption.
+- Session files and logs live in `.sessions/NAME/`. Check `client.log` on startup or connection failures. Keep checkout paths short enough for Unix sockets.
 - `./gradlew test` runs unit tests without launching Minecraft. `./gradlew installDist` also compiles the mod against the downloaded game. Live checks are manual and need a display. Keep project-specific scenarios in their own repositories.
 - v1 targets a local desktop. Windows hosts, authenticated multiplayer, singleplayer creation, navigation and a public SDK are outside this release. For offline rendering use [mcpreview](https://github.com/n1ckoates/mcpreview).

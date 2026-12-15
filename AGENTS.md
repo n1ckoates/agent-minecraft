@@ -6,6 +6,8 @@ The client must be real Minecraft. Return what the client observed, distinguishi
 
 Update CLI help, the skill and documentation with behavior changes. Verify the paths you describe from outside this checkout. Keep game-specific scenarios in the consuming project.
 
+Treat the launcher cache as shared user data. Use a fresh absolute `MINECRAFT_HOME` when testing downloads, corruption or concurrent installs. Never replace conflicting launcher files or touch accounts, profiles or personal game data. Keep test fixtures and tool state outside the shared cache.
+
 ## Minecraft upgrades
 
 Maintain one stable release. Keep release pins in `minecraft.properties`. Run `./gradlew updateMinecraft` by itself, inspect the diff, select the required JDK and run `./gradlew test installDist`. Use `agent-minecraft --version` from a consuming directory. Use the installer's ordered classpath throughout. Never glob cached JARs, which can include earlier releases.

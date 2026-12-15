@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"net/http"
@@ -133,19 +134,19 @@ func TestCorruptionIsDetectedByHashAndTruncationBySize(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "a")
 	write(t, file, "abc")
 	item := item{path: file, url: "https://example.invalid/a", sha1: abcSHA1, size: 3}
-	expectMatch(t, file, item, false, true)
+	expectMatch(t, file, item, true)
 	write(t, file, "abd")
-	expectMatch(t, file, item, false, false)
-	expectMatch(t, file, item, true, true)
+	expectMatch(t, file, item, false)
+
 	write(t, file, "ab")
-	expectMatch(t, file, item, true, false)
+	expectMatch(t, file, item, false)
 
 	profile := item
 	profile.sha1, profile.size = "", -1
 	write(t, file, `{"libraries":[]}`)
-	expectMatch(t, file, profile, false, true)
+	expectMatch(t, file, profile, true)
 	write(t, file, `{"libraries":`)
-	expectMatch(t, file, profile, false, false)
+	expectMatch(t, file, profile, false)
 }
 
 func TestFetchRetriesUntilTheHashMatches(t *testing.T) {
@@ -178,7 +179,7 @@ func TestFetchRetriesUntilTheHashMatches(t *testing.T) {
 
 	target := filepath.Join(directory, "nested", "a")
 	flaky, _ := newItem(target, server.URL+"/flaky", abcSHA1, 3)
-	if err := fetch(ctx, client, flaky, false); err != nil {
+	if err := fetch(ctx, client, flaky); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(target); string(data) != "abc" || requests.Load() != 2 {
@@ -188,13 +189,13 @@ func TestFetchRetriesUntilTheHashMatches(t *testing.T) {
 		t.Error("partial file left behind")
 	}
 	// A verified file needs no request.
-	if err := fetch(ctx, client, flaky, false); err != nil || requests.Load() != 2 {
+	if err := fetch(ctx, client, flaky); err != nil || requests.Load() != 2 {
 		t.Errorf("refetched a verified file: %v", err)
 	}
 
 	for _, path := range []string{"/large", "/missing", "/plain"} {
 		bad, _ := newItem(filepath.Join(directory, strings.TrimPrefix(path, "/")), server.URL+path, abcSHA1, 3)
-		if err := fetch(ctx, client, bad, false); err == nil {
+		if err := fetch(ctx, client, bad); err == nil {
 			t.Errorf("%s accepted", path)
 		}
 		if _, err := os.Stat(bad.path); !os.IsNotExist(err) {
@@ -223,12 +224,12 @@ func TestFetchAllStopsAtTheFirstFailure(t *testing.T) {
 		good, _ := newItem(filepath.Join(directory, name), server.URL+"/"+name, abcSHA1, 3)
 		items[good.path] = good
 	}
-	if err := fetchAll(context.Background(), server.Client(), items, false); err != nil {
+	if err := fetchAll(context.Background(), server.Client(), items); err != nil {
 		t.Fatal(err)
 	}
 	bad, _ := newItem(filepath.Join(directory, "bad"), server.URL+"/bad", abcSHA1, 3)
 	items[bad.path] = bad
-	if err := fetchAll(context.Background(), server.Client(), items, false); err == nil ||
+	if err := fetchAll(context.Background(), server.Client(), items); err == nil ||
 		!strings.Contains(err.Error(), "/bad") {
 		t.Errorf("fetchAll error = %v", err)
 	}
@@ -243,33 +244,79 @@ func currentRelease(t *testing.T) release {
 	return pins
 }
 
-// Reuses this checkout's existing .runtime without changing it.
-func TestReusesAnInstalledRuntimeWithoutWritesOrOutput(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("..", ".runtime"))
-	if err != nil {
+func TestLauncherCache(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "Launcher Folder")
+	t.Setenv("MINECRAFT_HOME", root)
+	if home, err := minecraftHome(); err != nil || home != root {
+		t.Fatalf("got %s: %v", home, err)
+	}
+	t.Setenv("MINECRAFT_HOME", "relative")
+	if _, err := minecraftHome(); err == nil {
+		t.Fatal("relative launcher path accepted")
+	}
+
+	source := filepath.Join(t.TempDir(), "client.jar")
+	write(t, source, "abc")
+	target := item{path: filepath.Join(root, "versions", "1", "1.jar"), legacy: source, sha1: abcSHA1, size: 3}
+	// A nil HTTP client ensures a cache hit never tries to download.
+	if err := fetch(context.Background(), nil, target); err != nil {
 		t.Fatal(err)
 	}
-	if !isCurrentCache(t, root) {
-		t.Skip("no verified .runtime in this checkout")
-	}
 	before := snapshotTree(t, root)
-	start := time.Now()
-	files := captureStdout(t, func() RuntimeFiles {
-		files, err := currentRelease(t).installRuntime(root)
-		if err != nil {
+	write(t, source, "old")
+	if err := fetch(context.Background(), nil, target); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(before, snapshotTree(t, root)) {
+		t.Error("valid launcher cache was rewritten")
+	}
+	if err := publish(source, target); err != nil {
+		t.Fatalf("identical winner not reused: %v", err)
+	}
+	write(t, target.path, "bad")
+	write(t, source, "abc")
+	for _, err := range []error{fetch(context.Background(), nil, target), publish(source, target)} {
+		if !errors.Is(err, errConflict) {
+			t.Errorf("expected conflict, got %v", err)
+		}
+	}
+	if data, _ := os.ReadFile(target.path); string(data) != "bad" {
+		t.Error("overwrote launcher file")
+	}
+}
+
+func TestConcurrentDownloads(t *testing.T) {
+	ready := make(chan struct{}, 2)
+	resume := make(chan struct{})
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ready <- struct{}{}
+		<-resume
+		io.WriteString(w, "abc")
+	}))
+	defer server.Close()
+	dir := t.TempDir()
+	target, _ := newItem(filepath.Join(dir, "lib.jar"), server.URL, abcSHA1, 3)
+	result := make(chan error, 2)
+	for range 2 {
+		go func() { result <- fetch(context.Background(), server.Client(), target) }()
+	}
+	for range 2 {
+		select {
+		case <-ready:
+		case <-time.After(5 * time.Second):
+			close(resume)
+			t.Fatal("writers did not start")
+		}
+	}
+	close(resume)
+	for range 2 {
+		if err := <-result; err != nil {
 			t.Fatal(err)
 		}
-		return files
-	})
-	elapsed := time.Since(start)
-	if !reflect.DeepEqual(snapshotTree(t, root), before) {
-		t.Error("warm install changed .runtime")
 	}
-	if elapsed > 5*time.Second {
-		t.Errorf("warm install took %v", elapsed)
+	if got, _ := os.ReadDir(dir); len(got) != 1 || got[0].Name() != "lib.jar" {
+		t.Errorf("unexpected files %v", got)
 	}
-	t.Logf("warm install took %v", elapsed)
-	checkRuntime(t, root, files)
 }
 
 // Set AGENT_MINECRAFT_COLD_RUNTIME to an absolute, empty scratch directory to download and
@@ -282,21 +329,18 @@ func TestColdInstallIntoScratch(t *testing.T) {
 	if entries, _ := os.ReadDir(root); len(entries) > 0 {
 		t.Fatalf("%s is not empty", root)
 	}
+	local := t.TempDir()
 	start := time.Now()
 	files := captureStdout(t, func() RuntimeFiles {
-		files, err := currentRelease(t).installRuntime(root)
+		files, err := currentRelease(t).installRuntime(root, local)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return files
 	})
 	t.Logf("cold install took %v", time.Since(start))
-	checkRuntime(t, root, files)
-	marker, _ := os.ReadFile(filepath.Join(root, ".verified"))
-	want := currentRelease(t).stamp(osName(runtime.GOOS), archName(runtime.GOARCH))
-	if string(marker) != want {
-		t.Errorf("marker = %q", marker)
-	}
+	checkRuntime(t, root, local, files)
+	before := snapshotTree(t, root)
 	for path := range snapshotTree(t, root) {
 		if strings.HasSuffix(path, ".part") {
 			t.Errorf("partial file left: %s", path)
@@ -304,7 +348,7 @@ func TestColdInstallIntoScratch(t *testing.T) {
 	}
 
 	start = time.Now()
-	again, err := currentRelease(t).installRuntime(root)
+	again, err := currentRelease(t).installRuntime(root, local)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,28 +357,13 @@ func TestColdInstallIntoScratch(t *testing.T) {
 		t.Error("warm result differs from cold result")
 	}
 
-	// The same layout as this checkout's runtime, when one is installed.
-	existing, err := filepath.Abs(filepath.Join("..", ".runtime"))
-	if err == nil {
-		if isCurrentCache(t, existing) {
-			reference, err := currentRelease(t).installRuntime(existing)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if relativeRuntime(reference, existing) != relativeRuntime(files, root) {
-				t.Error("cold install differs from the existing runtime")
-			}
-		}
+	if !reflect.DeepEqual(before, snapshotTree(t, root)) {
+		t.Error("warm install changed shared cache")
 	}
 }
 
-func isCurrentCache(t *testing.T, root string) bool {
-	data, err := os.ReadFile(filepath.Join(root, ".verified"))
-	return err == nil && string(data) == currentRelease(t).stamp(osName(runtime.GOOS), archName(runtime.GOARCH))
-}
-
-func checkRuntime(t *testing.T, root string, files RuntimeFiles) {
-	t.Helper()
+func checkRuntime(t *testing.T, root, local string, files RuntimeFiles) {
+	version := currentRelease(t).minecraftVersion
 	if files.MainClass != knotMainClass || files.MinecraftVersion != currentRelease(t).minecraftVersion {
 		t.Errorf("unexpected main class or version: %+v", files)
 	}
@@ -344,7 +373,7 @@ func checkRuntime(t *testing.T, root string, files RuntimeFiles) {
 	if _, err := os.Stat(filepath.Join(files.Assets, "indexes", files.AssetIndex+".json")); err != nil {
 		t.Error(err)
 	}
-	if len(files.Classpath) < 20 || files.Classpath[len(files.Classpath)-1] != filepath.Join(root, "client.jar") {
+	if len(files.Classpath) < 20 || files.Classpath[len(files.Classpath)-1] != filepath.Join(root, "versions", version, version+".jar") {
 		t.Errorf("unexpected classpath %q", files.Classpath)
 	}
 	keys := map[string]bool{}
@@ -361,7 +390,7 @@ func checkRuntime(t *testing.T, root string, files RuntimeFiles) {
 		keys[entry] = true
 	}
 	loaderVersion := currentRelease(t).loaderVersion
-	loader := filepath.Join(root, "fabric", "libraries", "net", "fabricmc", "fabric-loader",
+	loader := filepath.Join(root, "libraries", "net", "fabricmc", "fabric-loader",
 		loaderVersion, "fabric-loader-"+loaderVersion+".jar")
 	if !keys[loader] {
 		t.Error("Fabric Loader missing from classpath")
@@ -370,17 +399,12 @@ func checkRuntime(t *testing.T, root string, files RuntimeFiles) {
 	if strings.Contains(joined, "${") || strings.Contains(joined, "-cp") {
 		t.Errorf("unresolved JVM arguments %q", files.JVMArgs)
 	}
-	if !strings.Contains(joined, "-Djava.library.path="+filepath.Join(root, "natives", "java")) {
+	if !strings.Contains(joined, "-Djava.library.path="+filepath.Join(local, "natives", "java")) {
 		t.Errorf("natives path missing from %q", files.JVMArgs)
 	}
 	if runtime.GOOS == "darwin" && files.JVMArgs[0] != "-XstartOnFirstThread" {
 		t.Errorf("macOS needs -XstartOnFirstThread first: %q", files.JVMArgs)
 	}
-}
-
-func relativeRuntime(files RuntimeFiles, root string) string {
-	data, _ := json.Marshal(files)
-	return strings.ReplaceAll(string(data), root, "$ROOT")
 }
 
 type fileState struct {
@@ -445,13 +469,46 @@ func write(t *testing.T, path, text string) {
 	}
 }
 
-func expectMatch(t *testing.T, path string, item item, trustSize, want bool) {
+func expectMatch(t *testing.T, path string, item item, want bool) {
 	t.Helper()
-	got, err := matches(path, item, trustSize)
+	got, err := matches(path, item)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got != want {
-		t.Errorf("matches(trustSize=%v) = %v, want %v", trustSize, got, want)
+		t.Errorf("matches = %v, want %v", got, want)
+	}
+}
+
+func TestRevisedAssetIndexUsesPrivateView(t *testing.T) {
+	local, assets := t.TempDir(), t.TempDir()
+	index := item{path: filepath.Join(assets, "indexes", "36.json"), legacy: filepath.Join(local, "old.json"), sha1: abcSHA1, size: 3}
+	if err := os.MkdirAll(filepath.Dir(index.path), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(assets, "objects"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, index.path, "new")
+	write(t, index.legacy, "abc")
+	write(t, filepath.Join(assets, "objects", "sample"), "sound")
+	before := snapshotTree(t, assets)
+	for range 2 {
+		view, path, err := resolveIndex(context.Background(), nil, index, assets, local)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(view, local+string(os.PathSeparator)) || path != filepath.Join(view, "indexes", "36.json") {
+			t.Fatalf("wrong asset view %q", view)
+		}
+		if data, _ := os.ReadFile(path); string(data) != "abc" {
+			t.Fatal("expected pinned index")
+		}
+		if data, _ := os.ReadFile(filepath.Join(view, "objects", "sample")); string(data) != "sound" {
+			t.Fatal("missing shared object")
+		}
+	}
+	if !reflect.DeepEqual(before, snapshotTree(t, assets)) {
+		t.Fatal("changed launcher's asset tree")
 	}
 }

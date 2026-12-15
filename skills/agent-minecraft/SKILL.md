@@ -73,4 +73,6 @@ agent-minecraft --session scout record stop
 
 Always run `record stop` if you started recording, even when a batch fails. Run `agent-minecraft --session scout close` for every client you launched, even after failures. Collect foreground command exits. Stop only the disposable server you started. Keep game data, screenshots and logs local unless sharing is authorized.
 
+The installer shares verified Minecraft files with the official launcher. For experiments or conflicts, set `MINECRAFT_HOME` to an absolute scratch directory. Leave personal launcher files alone.
+
 If the target release differs, check the consuming project’s requirements before updating the tool. Follow the tool’s README for release upgrades and manual smoke checks.

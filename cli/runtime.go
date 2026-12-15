@@ -53,10 +53,11 @@ var sha1Pattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // item is a file to fetch. Size -1 means unknown; an empty hash means none is published.
 type item struct {
-	path string
-	url  string
-	sha1 string
-	size int64
+	legacy string // optional source from a pre-migration checkout
+	path   string
+	url    string
+	sha1   string
+	size   int64
 }
 
 func newItem(path, url, sha1 string, size int64) (item, error) {
@@ -136,10 +137,12 @@ type assetIndexJSON struct {
 	} `json:"objects"`
 }
 
-// installRuntime fetches and verifies the pinned client, libraries, loader and assets under
-// root, an absolute .runtime directory. After one fully verified install, later calls trust
-// file sizes and need no network for files already present.
-func (p release) installRuntime(root string) (RuntimeFiles, error) {
+// Only published artifacts go into the launcher. The lock, Fabric profile and
+// extracted natives belong to this checkout. Other installs may run concurrently.
+func (p release) installRuntime(shared, root string) (RuntimeFiles, error) {
+	if !filepath.IsAbs(shared) || strings.ContainsRune(shared, os.PathListSeparator) {
+		return RuntimeFiles{}, fmt.Errorf("invalid Minecraft directory %q", shared)
+	}
 	installMu.Lock()
 	defer installMu.Unlock()
 	if !filepath.IsAbs(root) {
@@ -158,7 +161,7 @@ func (p release) installRuntime(root string) (RuntimeFiles, error) {
 		return RuntimeFiles{}, fmt.Errorf("lock %s: %w", lock.Name(), err)
 	}
 	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
-	return p.install(context.Background(), newHTTPClient(), root, osName(runtime.GOOS), archName(runtime.GOARCH))
+	return p.install(context.Background(), newHTTPClient(), shared, root, osName(runtime.GOOS), archName(runtime.GOARCH))
 }
 
 func newHTTPClient() *http.Client {
@@ -180,16 +183,25 @@ func httpsRedirects(request *http.Request, via []*http.Request) error {
 	return nil
 }
 
-func (p release) install(ctx context.Context, client *http.Client, root, goos, arch string) (RuntimeFiles, error) {
+func (p release) install(ctx context.Context, client *http.Client, shared, root, goos, arch string) (RuntimeFiles, error) {
 	fabric := filepath.Join(root, "fabric")
-	assets := filepath.Join(root, "assets")
+	assets := filepath.Join(shared, "assets")
+	versionDir := filepath.Join(shared, "versions", p.minecraftVersion)
+	libsDir := filepath.Join(shared, "libraries")
 
 	versionURL := "https://piston-meta.mojang.com/v1/packages/" + p.versionSHA1 + "/" + p.minecraftVersion + ".json"
-	versionItem, err := newItem(filepath.Join(root, p.minecraftVersion+".json"), versionURL, p.versionSHA1, -1)
+	versionItem, err := newItem(filepath.Join(versionDir, p.minecraftVersion+".json"), versionURL, p.versionSHA1, -1)
 	if err != nil {
 		return RuntimeFiles{}, err
 	}
-	if err := fetch(ctx, client, versionItem, false); err != nil {
+	versionItem.legacy = filepath.Join(root, p.minecraftVersion+".json")
+	// A published release can acquire revised metadata without changing its ID.
+	if err := fetch(ctx, client, versionItem); errors.Is(err, errConflict) {
+		versionItem.path = filepath.Join(root, "metadata", p.versionSHA1+".json")
+		if err = fetch(ctx, client, versionItem); err != nil {
+			return RuntimeFiles{}, err
+		}
+	} else if err != nil {
 		return RuntimeFiles{}, err
 	}
 	var version versionJSON
@@ -206,7 +218,7 @@ func (p release) install(ctx context.Context, client *http.Client, root, goos, a
 	if err != nil {
 		return RuntimeFiles{}, err
 	}
-	if err := fetch(ctx, client, profileItem, false); err != nil {
+	if err := fetch(ctx, client, profileItem); err != nil {
 		return RuntimeFiles{}, err
 	}
 	var profile profileJSON
@@ -232,7 +244,9 @@ func (p release) install(ctx context.Context, client *http.Client, root, goos, a
 	if err != nil {
 		return RuntimeFiles{}, err
 	}
-	if err := fetch(ctx, client, indexItem, false); err != nil {
+	indexItem.legacy = filepath.Join(root, "assets", "indexes", assetIndex+".json")
+	gameAssets, indexPath, err := resolveIndex(ctx, client, indexItem, assets, root)
+	if err != nil {
 		return RuntimeFiles{}, err
 	}
 
@@ -247,10 +261,12 @@ func (p release) install(ctx context.Context, client *http.Client, root, goos, a
 		}
 	}
 	for _, library := range profile.Libraries {
-		resolved, err := p.fabricLibrary(filepath.Join(fabric, "libraries"), library)
+		resolved, err := p.fabricLibrary(libsDir, library)
 		if err != nil {
 			return RuntimeFiles{}, err
 		}
+		relative, _ := filepath.Rel(libsDir, resolved.path)
+		resolved.legacy = filepath.Join(fabric, "libraries", relative)
 		add(library.Name, resolved)
 	}
 	for _, library := range version.Libraries {
@@ -261,7 +277,7 @@ func (p release) install(ctx context.Context, client *http.Client, root, goos, a
 		if artifact == nil {
 			return RuntimeFiles{}, fmt.Errorf("no artifact download for %s", library.Name)
 		}
-		path, err := inside(filepath.Join(root, "libraries"), artifact.Path)
+		path, err := inside(libsDir, artifact.Path)
 		if err != nil {
 			return RuntimeFiles{}, err
 		}
@@ -269,41 +285,36 @@ func (p release) install(ctx context.Context, client *http.Client, root, goos, a
 		if err != nil {
 			return RuntimeFiles{}, err
 		}
+		resolved.legacy = filepath.Join(root, "libraries", artifact.Path)
 		add(library.Name, resolved)
 	}
-	clientJar, err := downloadItem(filepath.Join(root, "client.jar"), version.Downloads.Client, "client")
+	clientJar, err := downloadItem(filepath.Join(versionDir, p.minecraftVersion+".jar"), version.Downloads.Client, "client")
 	if err != nil {
 		return RuntimeFiles{}, err
 	}
 
 	var index assetIndexJSON
-	if err := readJSON(indexItem.path, &index); err != nil {
+	if err := readJSON(indexPath, &index); err != nil {
 		return RuntimeFiles{}, err
 	}
 	objects, err := assetObjects(assets, index)
 	if err != nil {
 		return RuntimeFiles{}, err
 	}
+	clientJar.legacy = filepath.Join(root, "client.jar")
 	wanted := map[string]item{clientJar.path: clientJar}
 	for _, library := range libraries {
 		wanted[library.path] = library
 	}
 	for _, object := range objects {
+		relative, _ := filepath.Rel(assets, object.path)
+		object.legacy = filepath.Join(root, "assets", relative)
 		wanted[object.path] = object
 	}
 
-	// After one fully verified install, sizes are enough to spot missing or truncated files.
-	marker := filepath.Join(root, ".verified")
-	stamp := p.stamp(goos, arch)
-	existing, err := os.ReadFile(marker)
-	verified := err == nil && string(existing) == stamp
-	if err := fetchAll(ctx, client, wanted, verified); err != nil {
+	// Launcher files may be replaced between runs, even with same-sized bytes.
+	if err := fetchAll(ctx, client, wanted); err != nil {
 		return RuntimeFiles{}, err
-	}
-	if !verified {
-		if err := os.WriteFile(marker, []byte(stamp), 0o644); err != nil {
-			return RuntimeFiles{}, err
-		}
 	}
 
 	classpath := make([]string, 0, len(libraries)+1)
@@ -326,7 +337,7 @@ func (p release) install(ctx context.Context, client *http.Client, root, goos, a
 	return RuntimeFiles{
 		JVMArgs:          jvmArgs,
 		Classpath:        classpath,
-		Assets:           assets,
+		Assets:           gameAssets,
 		AssetIndex:       assetIndex,
 		MainClass:        knotMainClass,
 		MinecraftVersion: p.minecraftVersion,
@@ -501,6 +512,33 @@ func downloadItem(path string, download *download, what string) (item, error) {
 	return newItem(path, download.URL, download.SHA1, *download.Size)
 }
 
+// Mojang can revise an index without changing its ID. Minecraft expects both
+// indexes/ and objects/ under one root. In that case give it a private index
+// and a link to the shared objects. Downloads always target the real cache.
+func resolveIndex(ctx context.Context, client *http.Client, index item, assets, local string) (string, string, error) {
+	if err := fetch(ctx, client, index); !errors.Is(err, errConflict) {
+		return assets, index.path, err
+	}
+	// Selecting a different launcher directory must never retarget a running client.
+	key := sha1.Sum([]byte(assets + "\x00" + index.sha1))
+	view := filepath.Join(local, "asset-views", hex.EncodeToString(key[:]))
+	index.path = filepath.Join(view, "indexes", filepath.Base(index.path))
+	if err := fetch(ctx, client, index); err != nil {
+		return "", "", err
+	}
+	objects := filepath.Join(assets, "objects")
+	link := filepath.Join(view, "objects")
+	if err := os.Symlink(objects, link); err != nil {
+		if !errors.Is(err, os.ErrExist) {
+			return "", "", err
+		}
+		if target, err := os.Readlink(link); err != nil || target != objects {
+			return "", "", fmt.Errorf("unexpected asset directory link: %s", link)
+		}
+	}
+	return view, index.path, nil
+}
+
 func assetObjects(assets string, index assetIndexJSON) ([]item, error) {
 	if index.Objects == nil {
 		return nil, errors.New("asset index has no objects")
@@ -540,7 +578,7 @@ func readJSON(path string, target any) error {
 	return nil
 }
 
-func fetchAll(ctx context.Context, client *http.Client, items map[string]item, trustSize bool) error {
+func fetchAll(ctx context.Context, client *http.Client, items map[string]item) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	queue := make(chan item)
@@ -552,7 +590,7 @@ func fetchAll(ctx context.Context, client *http.Client, items map[string]item, t
 		go func() {
 			defer workers.Done()
 			for next := range queue {
-				if err := fetch(ctx, client, next, trustSize); err != nil {
+				if err := fetch(ctx, client, next); err != nil {
 					once.Do(func() {
 						first = err
 						cancel()
@@ -577,40 +615,77 @@ send:
 	return ctx.Err()
 }
 
-func fetch(ctx context.Context, client *http.Client, item item, trustSize bool) error {
-	if info, err := os.Stat(item.path); err == nil && info.Mode().IsRegular() {
-		ok, err := matches(item.path, item, trustSize)
-		if err != nil {
+var errConflict = errors.New("existing file differs from the pinned Minecraft release")
+
+func verify(target item) error {
+	info, err := os.Stat(target.path)
+	if err != nil {
+		return err
+	}
+	if info.Mode().IsRegular() {
+		ok, err := matches(target.path, target)
+		if err != nil || ok {
 			return err
 		}
-		if ok {
-			return nil
-		}
+	}
+	return fmt.Errorf("%w: %s (left untouched, set MINECRAFT_HOME to use a separate directory)", errConflict, target.path)
+}
+
+// All writers, including the launcher, may race. Linking a verified temporary
+// file publishes its contents atomically without ever replacing the winner.
+func publish(part string, target item) error {
+	if err := os.Link(part, target.path); errors.Is(err, os.ErrExist) {
+		return verify(target)
+	} else {
+		return err
+	}
+}
+
+func fetch(ctx context.Context, client *http.Client, item item) error {
+	if err := verify(item); !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(item.path), 0o755); err != nil {
+	dir := filepath.Dir(item.path)
+	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
-	// The install lock makes a fixed name safe, and reusing it leaves no litter after a crash.
-	part := item.path + ".part"
+	tmp, err := os.CreateTemp(dir, ".agent-minecraft-*.part")
+	if err != nil {
+		return err
+	}
+	part := tmp.Name()
+	defer os.Remove(part)
+	copied := false
+	if item.legacy != "" {
+		if src, err := os.Open(item.legacy); err == nil {
+			_, err = io.Copy(tmp, src)
+			src.Close()
+			copied = err == nil
+		}
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if copied {
+		if ok, err := matches(part, item); err == nil && ok {
+			return publish(part, item)
+		}
+	}
 	for attempt := 1; ; attempt++ {
 		err := downloadTo(ctx, client, item, part)
 		if err == nil {
 			var ok bool
-			ok, err = matches(part, item, false)
+			ok, err = matches(part, item)
 			if err == nil && !ok {
 				err = fmt.Errorf("hash or size mismatch for %s", item.url)
 			}
 		}
 		if err == nil {
-			err = os.Rename(part, item.path)
-			if err == nil {
-				return nil
-			}
+			return publish(part, item)
 		}
-		os.Remove(part)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -663,7 +738,7 @@ func downloadTo(ctx context.Context, client *http.Client, item item, part string
 	return nil
 }
 
-func matches(path string, item item, trustSize bool) (bool, error) {
+func matches(path string, item item) (bool, error) {
 	if item.size >= 0 {
 		info, err := os.Stat(path)
 		if err != nil {
@@ -671,9 +746,6 @@ func matches(path string, item item, trustSize bool) (bool, error) {
 		}
 		if info.Size() != item.size {
 			return false, nil
-		}
-		if trustSize {
-			return true, nil
 		}
 	}
 	if item.sha1 == "" {

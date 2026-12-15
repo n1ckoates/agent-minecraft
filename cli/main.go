@@ -15,7 +15,7 @@ import (
 
 const help = `agent-minecraft [--session NAME] COMMAND
   --version                            report the tool and pinned game versions
-  install                              cache the pinned Minecraft and Fabric runtime
+  install                              verify or install shared Minecraft and Fabric files
   launch [--foreground] [--headed] [--player NAME]
   sessions                             list running clients
   connect 127.0.0.1[:PORT]             join trusted local server, accept its packs
@@ -41,6 +41,7 @@ const help = `agent-minecraft [--session NAME] COMMAND
   record start FILE.mp4|FILE.webm [--fps 1-60] [--contact-sheet]
   record stop                          finalize recording
   batch [--bail] "cmd" ...             timed steps, or JSON arrays via stdin
+Set MINECRAFT_HOME to override the launcher cache directory (absolute path).
 Default session is "default". Launch hides the window unless --headed is specified.
 `
 
