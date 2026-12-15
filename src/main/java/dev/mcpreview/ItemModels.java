@@ -77,6 +77,8 @@ final class ItemModels {
 
     private final Assets assets;
     private final Map<String, Texture> textures = new HashMap<>();
+    /** Each reason a preview fell back to the checkerboard, reported once on stderr. */
+    final Set<String> warnings = new LinkedHashSet<>();
 
     ItemModels(Assets assets) {
         this.assets = assets;
@@ -248,10 +250,10 @@ final class ItemModels {
         }
         List<Quad> quads = new ArrayList<>();
         if (elements != null)
-            for (JsonElement e : elements) element(quads, e.getAsJsonObject(), slots, tints);
+            for (JsonElement e : elements) element(quads, e.getAsJsonObject(), slots, tints, id);
         else if (generated)
             for (int i = 0; slots.has("layer" + i); i++)
-                sprite(quads, slot(slots, "#layer" + i), i, i < tints.size() ? tints.get(i) : 0xffffff);
+                sprite(quads, slot(slots, "#layer" + i, id), i, i < tints.size() ? tints.get(i) : 0xffffff);
         return new Layer(id, quads, display, !"front".equals(light), local, false);
     }
 
@@ -260,7 +262,8 @@ final class ItemModels {
             for (var e : parent.entrySet()) if (!child.has(e.getKey())) child.add(e.getKey(), e.getValue());
     }
 
-    private void element(List<Quad> out, JsonObject e, JsonObject slots, List<Integer> tints) throws IOException {
+    private void element(List<Quad> out, JsonObject e, JsonObject slots, List<Integer> tints, String model)
+            throws IOException {
         double[][] box = {vector(e.get("from")), vector(e.get("to"))};
         double[] spin = identity();
         if (e.has("rotation")) {
@@ -307,7 +310,7 @@ final class ItemModels {
                             p,
                             st,
                             override >= 0 ? AXES[override] : snap(p),
-                            slot(slots, "#" + string(face, "texture").replaceFirst("^#", "")),
+                            slot(slots, "#" + string(face, "texture").replaceFirst("^#", ""), model),
                             index >= 0 && index < tints.size() ? tints.get(index) : 0xffffff,
                             (int) number(e, "light_emission", 0),
                             true));
@@ -492,14 +495,27 @@ final class ItemModels {
 
     // ---- textures
 
-    private Texture slot(JsonObject slots, String reference) throws IOException {
+    private Texture slot(JsonObject slots, String reference, String model) throws IOException {
         String at = reference;
         for (int i = 0; at.startsWith("#"); i++) {
             JsonElement next = slots.get(at.substring(1));
-            if (next == null || i > 32) return missing();
+            if (next == null || i > 32) {
+                warn(
+                        "model '" + model + "' "
+                                + (next == null
+                                        ? "has no texture for " + at
+                                        : "has an alias cycle through " + reference)
+                                + (at.equals(reference) ? "" : " (via " + reference + ")")
+                                + "; drawing the missing-texture checkerboard");
+                return missing();
+            }
             at = next.isJsonObject() ? string(next.getAsJsonObject(), "sprite") : next.getAsString();
         }
         return texture(at);
+    }
+
+    private void warn(String message) {
+        if (warnings.add(message)) System.err.println("preview: warning: " + message);
     }
 
     Texture texture(String id) throws IOException {
@@ -510,7 +526,10 @@ final class ItemModels {
 
     private Texture load(String id) throws IOException {
         byte[] bytes = assets.read("textures", id, ".png");
-        if (bytes == null) return missing();
+        if (bytes == null) {
+            warn("missing texture '" + Assets.id(id) + "'; drawing the missing-texture checkerboard");
+            return missing();
+        }
         BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
         if (image == null) throw new IOException("Unreadable texture '" + id + "'");
         int w = image.getWidth(), h = image.getHeight(), top = 0, left = 0, fw = w, fh = h;

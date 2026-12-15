@@ -1,6 +1,7 @@
 package dev.mcpreview;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.pipeline.PipelineCache;
@@ -28,9 +29,14 @@ import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
 import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.ShaderManager;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelDispatcher;
 import net.minecraft.client.renderer.item.ClientItem;
 import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.resources.metadata.animation.AnimationMetadataSection;
 import net.minecraft.client.resources.model.cuboid.CuboidModel;
+import net.minecraft.client.resources.sounds.SoundEventRegistration;
+import net.minecraft.client.resources.sounds.SoundEventRegistrationSerializer;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
@@ -92,7 +98,12 @@ public final class EffectLab {
         MultiPackResourceManager resources =
                 new MultiPackResourceManager(PackType.CLIENT_RESOURCES, packs);
         boolean check = args[3].equals("check");
-        if (check) checkData(resources, overlay);
+        if (check)
+            checkData(
+                    resources,
+                    packs,
+                    overlay,
+                    packs.getLast().getNamespaces(PackType.CLIENT_RESOURCES));
         Set<String> ids = new LinkedHashSet<>();
         if (check) {
             resources
@@ -155,13 +166,16 @@ public final class EffectLab {
         }
         if (failures > 0) return;
         if (!check) render(chains, args);
-        Files.writeString(
-                Path.of("info.json"),
-                new Gson()
-                        .toJson(
-                                Map.of(
-                                        "backend", args[0], "effects", ids, "items", items,
-                                        "models", models)));
+        Map<String, Object> info = new java.util.LinkedHashMap<>();
+        info.put("backend", args[0]);
+        info.put("effects", ids);
+        if (check) {
+            info.put("items", items);
+            info.put("models", models);
+            counts.forEach((k, v) -> info.putIfAbsent(k.replace(' ', '_'), v));
+            info.put("warnings", warnings);
+        }
+        Files.writeString(Path.of("info.json"), new Gson().toJson(info));
     }
 
     private static int items, models;
@@ -177,7 +191,12 @@ public final class EffectLab {
      * Parses metadata, item definitions and models with the codecs the client uses, and resolves
      * what they point at.
      */
-    static void checkData(MultiPackResourceManager resources, Path pack) throws Exception {
+    static void checkData(
+            MultiPackResourceManager resources,
+            List<net.minecraft.server.packs.PackResources> packs,
+            Path pack,
+            Set<String> namespaces)
+            throws Exception {
         JsonElement meta =
                 JsonParser.parseString(Files.readString(pack.resolve("pack.mcmeta")))
                         .getAsJsonObject()
@@ -189,84 +208,133 @@ public final class EffectLab {
         if (!section.supportedFormats().isValueInRange(ours)) fail("pack does not support " + ours);
 
         net.minecraft.client.ClientBootstrap.bootstrap();
-        resources
-                .listResources("items", id -> id.getPath().endsWith(".json"))
-                .forEach(
-                        (id, resource) -> {
-                            if (!resource.sourcePackId().equals("preview")) return;
-                            try (Reader reader = resource.openAsReader()) {
-                                JsonElement json = JsonParser.parseReader(reader);
-                                ClientItem.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
-                                for (String model : references(json)) {
-                                    if (resources
-                                            .getResource(
-                                                    Identifier.parse(model)
-                                                            .withPath(p -> "models/" + p + ".json"))
-                                            .isEmpty()) fail(id + " -> missing " + model);
-                                }
-                                items++;
-                            } catch (Exception e) {
-                                fail(id + ": " + e);
-                            }
-                        });
-        resources
-                .listResources("models", id -> id.getPath().endsWith(".json"))
-                .forEach(
-                        (id, resource) -> {
-                            if (!resource.sourcePackId().equals("preview")) return;
-                            try (Reader reader = resource.openAsReader()) {
-                                CuboidModel model = CuboidModel.fromStream(reader);
-                                JsonElement json =
-                                        JsonParser.parseString(resource.readAllAsString());
-                                if (model.parent() != null
-                                        && !model.parent().getPath().startsWith("builtin/")
-                                        && resources
-                                                .getResource(
-                                                        model.parent()
-                                                                .withPath(
-                                                                        p ->
-                                                                                "models/" + p
-                                                                                        + ".json"))
-                                                .isEmpty())
-                                    fail(id + " -> missing parent " + model.parent());
-                                models++;
-                                if (!json.getAsJsonObject().has("textures")) return;
-                                for (var texture :
-                                        json.getAsJsonObject()
-                                                .getAsJsonObject("textures")
-                                                .entrySet()) {
-                                    String name = texture.getValue().getAsString();
-                                    if (!name.startsWith("#")
-                                            && resources
-                                                    .getResource(
-                                                            Identifier.parse(name)
-                                                                    .withPath(
-                                                                            p ->
-                                                                                    "textures/"
-                                                                                            + p
-                                                                                            + ".png"))
-                                                    .isEmpty()) fail(id + " -> missing " + name);
-                                }
-
-                            } catch (Exception e) {
-                                fail(id + ": " + e);
-                            }
-                        });
+        PackCheck.Source source = source(packs, namespaces);
+        // The client's own codecs first, for the shape of each file.
+        codec(source, "items", ".json", (id, json) -> {
+            ClientItem.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+            items++;
+        });
+        codec(source, "models", ".json", (id, json) -> {
+            CuboidModel.fromStream(new java.io.StringReader(json.toString()));
+            models++;
+        });
+        codec(source, "blockstates", ".json", (id, json) ->
+                BlockStateModelDispatcher.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
+        codec(source, "textures", ".png.mcmeta", (id, json) -> {
+            if (json.getAsJsonObject().has("animation"))
+                AnimationMetadataSection.CODEC
+                        .parse(JsonOps.INSTANCE, json.getAsJsonObject().get("animation"))
+                        .getOrThrow();
+        });
+        Gson sounds =
+                new GsonBuilder()
+                        .registerTypeAdapter(
+                                SoundEventRegistration.class, new SoundEventRegistrationSerializer())
+                        .create();
+        for (String ns : namespaces) {
+            var file = resources.getResource(Identifier.fromNamespaceAndPath(ns, "sounds.json"));
+            if (file.isEmpty() || !file.get().sourcePackId().equals("preview")) continue;
+            try (Reader reader = file.get().openAsReader()) {
+                for (var e : JsonParser.parseReader(reader).getAsJsonObject().entrySet()) {
+                    try {
+                        sounds.fromJson(e.getValue(), SoundEventRegistration.class);
+                    } catch (RuntimeException x) {
+                        fail(ns + ":sounds.json " + e.getKey() + ": " + x.getMessage());
+                    }
+                }
+            } catch (Exception e) {
+                // PackCheck reports unreadable files.
+            }
+        }
+        // Then what the files point at, across the pack and vanilla.
+        Set<Identifier> events = BuiltInRegistries.SOUND_EVENT.keySet();
+        PackCheck check =
+                new PackCheck(source, name -> events.contains(Identifier.parse(name)))
+                        .run();
+        check.failures.forEach(EffectLab::fail);
+        check.warnings.forEach(w -> System.out.println("WARNING " + w));
+        warnings.addAll(check.warnings);
+        counts.putAll(check.counts);
     }
 
-    static List<String> references(JsonElement json) {
-        List<String> found = new ArrayList<>();
-        if (json.isJsonArray()) json.getAsJsonArray().forEach(e -> found.addAll(references(e)));
-        if (json.isJsonObject())
-            json.getAsJsonObject()
-                    .entrySet()
-                    .forEach(
-                            e -> {
-                                if (e.getKey().equals("model") && e.getValue().isJsonPrimitive())
-                                    found.add(e.getValue().getAsString());
-                                else found.addAll(references(e.getValue()));
-                            });
-        return found;
+    static final List<String> warnings = new ArrayList<>();
+    static final Map<String, Integer> counts = new TreeMap<>();
+
+    interface Parse {
+        void accept(Identifier id, JsonElement json) throws Exception;
+    }
+
+    /** Runs a client codec over each of the pack's own files in a folder. */
+    static void codec(PackCheck.Source source, String folder, String suffix, Parse parse)
+            throws java.io.IOException {
+        for (String id : source.list(folder, suffix, true)) {
+            try {
+                byte[] data = source.read(id);
+                parse.accept(
+                        Identifier.parse(id),
+                        JsonParser.parseString(new String(data, java.nio.charset.StandardCharsets.UTF_8)));
+            } catch (Exception e) {
+                fail(id + ": " + e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Lets {@link PackCheck} read the packs file by file, overlay first. The resource manager hides
+     * {@code .mcmeta} files from listings, so this goes to the packs directly.
+     */
+    static PackCheck.Source source(
+            List<net.minecraft.server.packs.PackResources> packs, Set<String> namespaces) {
+        List<net.minecraft.server.packs.PackResources> top = new ArrayList<>(packs);
+        java.util.Collections.reverse(top);
+        return new PackCheck.Source() {
+            /** The topmost pack holding a file, or null. */
+            net.minecraft.server.packs.PackResources owner(String id) {
+                Identifier at = Identifier.tryParse(id);
+                if (at == null) return null;
+                for (var pack : top)
+                    if (pack.getResource(PackType.CLIENT_RESOURCES, at) != null) return pack;
+                return null;
+            }
+
+            @Override
+            public byte[] read(String id) throws java.io.IOException {
+                var pack = owner(id);
+                if (pack == null) return null;
+                try (var in =
+                        pack.getResource(PackType.CLIENT_RESOURCES, Identifier.parse(id)).get()) {
+                    return in.readAllBytes();
+                }
+            }
+
+            @Override
+            public boolean inPack(String id) {
+                var pack = owner(id);
+                return pack != null && pack.packId().equals("preview");
+            }
+
+            @Override
+            public java.util.Collection<String> list(String folder, String suffix, boolean packOnly) {
+                Set<String> found = new java.util.TreeSet<>();
+                for (var pack : top) {
+                    if (packOnly && !pack.packId().equals("preview")) continue;
+                    for (String ns : pack.getNamespaces(PackType.CLIENT_RESOURCES))
+                        pack.listResources(
+                                PackType.CLIENT_RESOURCES,
+                                ns,
+                                folder,
+                                (id, supplier) -> {
+                                    if (id.getPath().endsWith(suffix)) found.add(id.toString());
+                                });
+                }
+                return found;
+            }
+
+            @Override
+            public java.util.Collection<String> namespaces() {
+                return namespaces;
+            }
+        };
     }
 
     static void fail(String message) {
