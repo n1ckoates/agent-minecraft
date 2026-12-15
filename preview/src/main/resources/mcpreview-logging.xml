@@ -1,0 +1,4 @@
+<Configuration status="ERROR">
+  <Appenders><Console name="err" target="SYSTEM_ERR"><PatternLayout pattern="%level %msg%n"/></Console></Appenders>
+  <Loggers><Root level="warn"><AppenderRef ref="err"/></Root></Loggers>
+</Configuration>
