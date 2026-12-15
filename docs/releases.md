@@ -32,9 +32,9 @@ Commit messages are ignored. Leave the version, changelog, release PR and tags t
 2. Verify ownership of the four npm package names below. Reserve missing names with empty placeholder packages at 0.0.1 before configuring [trusted publishing](https://docs.npmjs.com/trusted-publishers/). The main package already has a placeholder. Each scoped package needs its own configuration.
 
    - `agent-minecraft`
-   - `@nickoates/agent-minecraft-darwin-arm64`
-   - `@nickoates/agent-minecraft-darwin-x64`
-   - `@nickoates/agent-minecraft-linux-x64`
+   - `@agent-minecraft/darwin-arm64`
+   - `@agent-minecraft/darwin-x64`
+   - `@agent-minecraft/linux-x64`
 
 3. For each package, choose GitHub Actions as the trusted publisher with permission to publish. Use owner `n1ckoates`, repository `agent-minecraft`, workflow filename `ci.yml` and environment `npm`. Configure this close to release time. npm requires a first successful publish within two days of adding the publisher. Expired configurations must be recreated. GitHub-hosted runners obtain a short-lived OIDC credential. No npm token is needed. Public repositories can use npm’s automatic provenance.
 4. When ready to publish public packages, set the GitHub repository variable `RELEASE_ENABLED` to `true`. Run CI manually on main or push to main. This publishes the current version on the first enabled run. The switch does not alter repository visibility.
@@ -50,7 +50,7 @@ CI checks PRs and main pushes with Gradle, Go and Node. Live Minecraft and GPU t
 ## Manual recovery
 
 - A missing npm version may still be in scanning. The workflow retries reads and polls for up to 45 minutes per stage. **Re-run failed jobs** to resume. A recorded attempt only checks visibility, even after a lost response. A matching npm integrity counts as success.
-- If the registry definitively rejected a publish, fix the cause, then remove only that package's `npm-<unscoped-name>.publish.json` marker from the draft before retrying. Confirm rejection with npm and check the original job log first. A 404 alone cannot establish rejection. Keep the original tarballs and tag.
+- If the registry definitively rejected a publish, fix the cause, then remove only that package's `npm-<artifact-name>.publish.json` marker from the draft before retrying. For example, `@agent-minecraft/linux-x64` uses `npm-agent-minecraft-linux-x64.publish.json`. Confirm rejection with npm and check the original job log first. A 404 alone cannot establish rejection. Keep the original tarballs and tag.
 - An integrity conflict stops the run. Never replace a published version or move a tag. Investigate the uploaded assets and the registry copy before releasing a corrected version. A partial draft can be rebuilt automatically until a publish attempt is recorded. After that, restore any missing artifacts from the original build.
 - A later main run retries cleanup of leftover staging assets. Keep the draft and tag while a release is in flight.
 

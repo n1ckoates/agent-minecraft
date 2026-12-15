@@ -165,8 +165,8 @@ function publishArgs(github, npm, workdir, extra = {}) {
 test('layout names the platform packages, staging assets and binaries', () => {
   const layout = releaseLayout('agent-minecraft', VERSION);
   assert.deepEqual(layout.packages.map((p) => p.name), [
-    '@nickoates/agent-minecraft-darwin-arm64', '@nickoates/agent-minecraft-darwin-x64',
-    '@nickoates/agent-minecraft-linux-x64', 'agent-minecraft',
+    '@agent-minecraft/darwin-arm64', '@agent-minecraft/darwin-x64',
+    '@agent-minecraft/linux-x64', 'agent-minecraft',
   ]);
   assert.equal(layout.packages.at(-1).asset, 'npm-agent-minecraft.tgz');
   assert.equal(layout.packages[0].marker, 'npm-agent-minecraft-darwin-arm64.publish.json');
@@ -309,9 +309,9 @@ test('verifyLocal rejects inconsistent builds', async () => {
   await verifyLocal(good, MANIFEST);
 
   const wrongVersion = await buildRelease({ mutate: (pkg, m) => { if (pkg.native) m.version = '0.1.9'; } });
-  await assert.rejects(verifyLocal(wrongVersion, MANIFEST), /expected @nickoates\/agent-minecraft-darwin-arm64@0\.2\.0/);
+  await assert.rejects(verifyLocal(wrongVersion, MANIFEST), /expected @agent-minecraft\/darwin-arm64@0\.2\.0/);
 
-  const loosePin = await buildRelease({ mutate: (pkg, m) => { if (!pkg.native) m.optionalDependencies['@nickoates/agent-minecraft-linux-x64'] = '^0.2.0'; } });
+  const loosePin = await buildRelease({ mutate: (pkg, m) => { if (!pkg.native) m.optionalDependencies['@agent-minecraft/linux-x64'] = '^0.2.0'; } });
   await assert.rejects(verifyLocal(loosePin, MANIFEST), /exactly 0\.2\.0/);
 
   const scripts = await buildRelease({ mutate: (pkg, m) => { m.scripts = { postinstall: 'x' }; } });
@@ -440,7 +440,7 @@ test('retrying during a scan only polls, including when a publish response was l
 
 test('publish stops on a conflicting version on npm', async () => {
   const { github } = await stagedRelease();
-  const npm = fakeNpm({ registry: { '@nickoates/agent-minecraft-linux-x64@0.2.0': { integrity: 'sha512-other', polls: 0 } } });
+  const npm = fakeNpm({ registry: { '@agent-minecraft/linux-x64@0.2.0': { integrity: 'sha512-other', polls: 0 } } });
   await assert.rejects(publish(publishArgs(github, npm, await tempdir())), ConflictError);
   assert.ok(!npm.published.includes('agent-minecraft@0.2.0'));
 });

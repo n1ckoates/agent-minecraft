@@ -10,7 +10,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const SCOPE = '@nickoates';
 const SUPPORTED = ['darwin-arm64', 'darwin-x64', 'linux-x64'];
 
 function platformKey(platform = process.platform, arch = process.arch) {
@@ -18,7 +17,7 @@ function platformKey(platform = process.platform, arch = process.arch) {
 }
 
 function platformPackage(key) {
-  return `${SCOPE}/agent-minecraft-${key}`;
+  return `@agent-minecraft/${key}`;
 }
 
 function readVersion() {

@@ -22,10 +22,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import launcher from '../bin/agent-minecraft.cjs';
 
 const run = promisify(execFile);
 
-export const SCOPE = '@nickoates';
 export const NAME = 'agent-minecraft';
 export const TARGETS = [
   { os: 'darwin', cpu: 'arm64', goos: 'darwin', goarch: 'arm64' },
@@ -39,8 +39,7 @@ const ROOT_FIELDS = [...SHARED_FIELDS, 'keywords', 'engines'];
 const SKIP_NAMES = new Set(['.DS_Store', 'Thumbs.db']);
 
 export const targetKey = (target) => `${target.os}-${target.cpu}`;
-export const platformName = (target) => `${SCOPE}/${NAME}-${targetKey(target)}`;
-export const unscoped = (name) => name.replace(/^@[^/]+\//, '');
+export const platformName = (target) => launcher.platformPackage(targetKey(target));
 
 function pick(source, fields) {
   const out = {};
@@ -214,7 +213,7 @@ export async function stage({
   const stages = [{ name: NAME, dir: rootStage }];
   for (const { target, file } of binaries) {
     const name = platformName(target);
-    const dir = path.join(stageDir, unscoped(name));
+    const dir = path.join(stageDir, path.basename(file));
     await fs.mkdir(path.join(dir, 'bin'), { recursive: true, mode: 0o755 });
     await writeJson(path.join(dir, 'package.json'), platformManifest(source, target));
     await copyFile(file, path.join(dir, 'bin', NAME), 0o755);
@@ -225,7 +224,7 @@ export async function stage({
   const packages = [];
   for (const { name, dir } of stages) {
     const packed = await pack({ dir, destination: packDir });
-    const file = path.join(npmDir, `${unscoped(name)}.tgz`);
+    const file = path.join(npmDir, `${path.basename(dir)}.tgz`);
     await fs.rename(packed.file, file);
     packages.push({ name, version: manifest.version, file, integrity: packed.integrity, shasum: packed.shasum, files: packed.files });
   }

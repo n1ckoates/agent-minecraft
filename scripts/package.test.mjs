@@ -100,9 +100,9 @@ test('root manifest is publishable and pins platform packages exactly', () => {
   assert.equal(manifest.dependencies, undefined);
   assert.deepEqual(manifest.bin, { 'agent-minecraft': 'bin/agent-minecraft.cjs' });
   assert.deepEqual(manifest.optionalDependencies, {
-    '@nickoates/agent-minecraft-darwin-arm64': VERSION,
-    '@nickoates/agent-minecraft-darwin-x64': VERSION,
-    '@nickoates/agent-minecraft-linux-x64': VERSION,
+    '@agent-minecraft/darwin-arm64': VERSION,
+    '@agent-minecraft/darwin-x64': VERSION,
+    '@agent-minecraft/linux-x64': VERSION,
   });
   assert.equal(manifest.license, 'UNLICENSED');
   assert.deepEqual(manifest.minecraft, source.minecraft);
@@ -121,7 +121,7 @@ test('platform manifests restrict os and cpu and ship only the executable', () =
   const seen = new Set();
   for (const target of TARGETS) {
     const manifest = platformManifest(source, target);
-    assert.equal(manifest.name, `@nickoates/agent-minecraft-${target.os}-${target.cpu}`);
+    assert.equal(manifest.name, `@agent-minecraft/${target.os}-${target.cpu}`);
     assert.equal(manifest.version, VERSION);
     assert.deepEqual(manifest.os, [target.os]);
     assert.deepEqual(manifest.cpu, [target.cpu]);
@@ -252,8 +252,8 @@ async function installed(t, script, { version = VERSION, withPlatform = true } =
   await fs.mkdir(path.join(pkg, 'bin'), { recursive: true });
   await fs.copyFile(launcherPath, path.join(pkg, 'bin', 'agent-minecraft.cjs'));
   if (withPlatform) {
-    const native = path.join(dir, 'node_modules', '@nickoates', `agent-minecraft-${hostKey}`);
-    await write(path.join(native, 'package.json'), JSON.stringify({ name: `@nickoates/agent-minecraft-${hostKey}`, version: VERSION }));
+    const native = path.join(dir, 'node_modules', '@agent-minecraft', hostKey);
+    await write(path.join(native, 'package.json'), JSON.stringify({ name: `@agent-minecraft/${hostKey}`, version: VERSION }));
     await write(path.join(native, 'bin', 'agent-minecraft'), `#!/bin/sh\n${script}\n`, 0o755);
   }
   return path.join(pkg, 'bin', 'agent-minecraft.cjs');
@@ -284,7 +284,7 @@ test('launcher explains a missing platform package', hostOnly, async (t) => {
   const result = await node([cjs, '--version']);
   assert.equal(result.code, 1);
   assert.equal(result.stdout, '');
-  assert.match(result.stderr, new RegExp(`could not find its native CLI package @nickoates/agent-minecraft-${hostKey}@${VERSION}`));
+  assert.match(result.stderr, new RegExp(`could not find its native CLI package @agent-minecraft/${hostKey}@${VERSION}`));
   assert.match(result.stderr, /--omit=optional/);
   assert.match(result.stderr, /npm install --global agent-minecraft@0\.2\.0/);
 });
@@ -293,7 +293,7 @@ test('launcher rejects a platform package with another version', hostOnly, async
   const cjs = await installed(t, 'exit 0', { version: '0.3.0' });
   const result = await node([cjs]);
   assert.equal(result.code, 1);
-  assert.match(result.stderr, /agent-minecraft 0\.3\.0 found @nickoates\/agent-minecraft-.*@0\.2\.0/);
+  assert.match(result.stderr, /agent-minecraft 0\.3\.0 found @agent-minecraft\/.*@0\.2\.0/);
 });
 
 test('launcher passes arguments, stdio and exit status through', hostOnly, async (t) => {

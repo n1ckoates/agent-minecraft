@@ -25,9 +25,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { SCOPE, TARGETS, targetKey } from './package.mjs';
+import { platformName, TARGETS, targetKey } from './package.mjs';
 
-const PLATFORMS = TARGETS.map(targetKey);
 // Draft assets that exist only to resume a release. Removed once it's public.
 export const STAGING_PREFIX = 'npm-';
 
@@ -35,13 +34,12 @@ export const STAGING_PREFIX = 'npm-';
 // Release layout
 
 export function releaseLayout(root, version) {
-  const natives = PLATFORMS.map((platform) => {
-    const name = `${SCOPE}/${root}-${platform}`;
-    return { name, version, file: `${root}-${platform}.tgz`, native: true };
-  });
+  const natives = TARGETS.map((target) => ({
+    name: platformName(target), version, file: `${root}-${targetKey(target)}.tgz`, native: true,
+  }));
   const packages = [...natives, { name: root, version, file: `${root}.tgz`, native: false }]
     .map((p) => ({ ...p, asset: `${STAGING_PREFIX}${p.file}`, marker: `${STAGING_PREFIX}${p.file.replace(/\.tgz$/, '')}.publish.json` }));
-  const binaries = PLATFORMS.map((platform) => `${root}-${platform}`);
+  const binaries = TARGETS.map((target) => `${root}-${targetKey(target)}`);
   return { packages, binaries, assets: [...binaries, 'SHA256SUMS', ...packages.map((p) => p.asset)] };
 }
 
