@@ -2,7 +2,7 @@
 
 Render Minecraft Java 26.4 assets, saved builds and post effects as PNGs from the terminal. Use it while iterating on art, camera angles and lighting. It works offline after setup, without a running client, account session, plugin or server.
 
-World and item views are approximations. Post effects run through the release client's shader code on a hidden GPU surface. Use [agent-minecraft](https://github.com/n1ckoates/agent-minecraft) for live scenes, entities, animation timing, player input and final in-game checks.
+World and item views are approximations. Post effects run through the release client's shader code on a hidden GPU surface. Use [agent-minecraft](https://github.com/n1ckoates/agent-minecraft) for live scenes, players, animation timing, player input and final in-game checks.
 
 ## Setup
 
@@ -56,7 +56,36 @@ World coordinates are X Y Z followed by Minecraft yaw and pitch in degrees. Yaw 
 
 World defaults are night, 800×500, 70° vertical FOV, brightness 0.5 and three samples per axis. Adjust with `--time day|night`, `--size WxH`, `--fov`, `--brightness 0..1`, `--samples 1..8` or `--fullbright`. Increase `--distance` if part of the build is clipped. The default is 48 blocks for Anvil and 160 for exports. A block preview frames one state in daylight. Omitted properties inherit the game's default state.
 
-The CPU renderer bakes block models and textures and estimates lighting. There are no entities, sign text, banner patterns, weather or particles. Biome colours use a plains approximation. Some blocks rendered specially by the game use placeholders. Animated textures show a static frame. Expect warnings for unsupported geometry.
+The CPU renderer bakes block models and textures and estimates lighting. Saved worlds and structure NBT include block displays, item displays, paintings and item frames. Supply the pack for custom models. Lighting and item poses are approximate. TSV and schematic inputs supply blocks only. Living entities, armour stands, text displays, framed map contents, sign text, banner patterns, weather and particles are omitted. Biome colours use a plains approximation. Some blocks rendered specially by the game use placeholders. Animated textures show a static frame. Expect warnings for unsupported geometry.
+
+### Multiple cameras
+
+```sh
+mkdir -p build
+cat >build/views.json <<'EOF'
+[
+  {"name":"door","position":[10.5,64,10.5],"yaw":180,"pitch":-5},
+  {"name":"inside","position":[10.5,64,10.5],"yaw":0,"pitch":8,"fullbright":true},
+  {"name":"roof","position":[8,76,14],"yaw":145,"pitch":25,"feet":false,"time":"day"}
+]
+EOF
+mcpreview world ./world --views build/views.json --out build/views --feet --contact-sheet
+```
+
+Use 1–256 named cameras. Names must be unique ignoring case, start with a letter or digit and contain only ASCII letters, digits, dots, underscores and hyphens. The maximum is 64 characters. The name `contact-sheet` is reserved. Per-view overrides include `feet`, `size`, `fov`, `samples`, `time`, `brightness`, `fullbright`, `distance`, `effects` and `ticks`. Use `"effects":null` to disable an inherited effect chain.
+
+Nearby views share source reads. The batch bakes block states once and reuses the same scene for different angles where possible. Each view with post effects runs its own GPU worker. Expect one PNG per name and optionally a labelled `contact-sheet.png`. The JSON includes `reads`, `states`, `views` and `failed`. A failed view gives a nonzero exit while successful views remain usable. Check the current JSON before opening a file from an older batch.
+
+### Inspecting a save
+
+```sh
+mcpreview inspect ./world 10 65 -3
+mcpreview slice ./world --y 65 --center 10,-3 --radius 24 --out build/plan.png
+```
+
+- `inspect` returns the block, properties, stored light and biome when available, plus block entity data. `status` distinguishes a saved block, air and an absent position. Check `reason` for absent data and `defaulted` for properties supplied by the game's defaults. Light may be stale in a stopped save.
+- `slice` draws blocks at Y with north at the top. Air reveals surfaces up to `--depth` blocks down (default 8, maximum 64). Deeper surfaces are darker. Hatching indicates missing data. Thin vertical shapes and entities may be absent from a floor plan.
+- Limit the area with `--center X,Z --radius R` or inclusive `--from X,Z --to X,Z`. Automatic bounds can include distant builds. Use `--scale 1..64` for pixels per block. `--pack` applies resource pack textures. The JSON includes the bounds and common states.
 
 ### Items, models and textures
 
@@ -83,7 +112,7 @@ mcpreview effect demo:flash before.png build/flash.png --pack pack --ticks 0,2,5
 mcpreview effect demo:print before.png build/print.png --pack pack --switch after.png --at 2 --ticks 0,4,8,12,24,40
 ```
 
-- `check` parses pack metadata, item definitions and models, checks direct model and texture references, and compiles pack post effects. It covers a subset of a full client reload. Sounds, fonts, blockstate variants and every possible item predicate are outside this check.
+- `check` parses metadata, items, models, blockstates, sounds and texture animation metadata. It resolves parent models and texture aliases, checks sound file and event references, tests animation frame bounds and compiles post effects. Inspect `check.warnings` for unresolved vanilla sounds and unused models. Built-in sound files outside the client JAR, font resources, every possible item predicate and block property legality need separate verification. Item previews also warn on missing textures.
 - `world` and `block` provide per-pixel colour and depth to `--effects`. A flat input PNG has constant depth (default 4 metres, override with `--depth`). A switched image must have the same dimensions.
 - Effects run in the supplied order. One tick produces a full-size frame. A comma-separated list produces a labelled sheet of up to 24 frames at increasing ticks from 0 to 1200. Default tick is 10. `--start` sets initial game time, default 100. The runner advances two frames per tick, including intermediate frames, to retain shader history.
 - Vulkan is the default. Use `--backend opengl` for a second check. The worker runs in a separate JVM with a hidden rendering surface and a three-minute timeout. Simulated uniforms and scene inputs cannot reproduce every live render target or player state.
