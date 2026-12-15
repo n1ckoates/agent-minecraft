@@ -15,10 +15,9 @@ agent-minecraft --session scout launch --foreground --player Scout
 
 ## Installation
 
-The combined distribution starts at 0.2.0. Until that release is published, use the source build below. Use a licensed copy of Minecraft and follow the applicable game terms.
+Use a licensed copy of Minecraft and follow the applicable game terms. With Java 25 and npm on PATH, run the CLI on demand or install it globally.
 
 ```sh
-# Once released, run on demand or install globally.
 npx agent-minecraft@latest --version
 npm install -g agent-minecraft@latest
 ```
