@@ -2,7 +2,9 @@
 set -eu
 root=$(cd "$(dirname "$(realpath "$0")")" && pwd -P)
 jar="$root/build/libs/mcpreview.jar"
-if [ ! -f "$jar" ] || [ ! -f "$root/.runtime/client.jar" ]; then
+classpath="$root/build/minecraft-classpath.txt"
+if [ ! -f "$jar" ] || [ ! -f "$root/.runtime/client.jar" ] || [ ! -s "$classpath" ] ||
+   ! cmp -s "$root/minecraft.properties" "$root/build/install/minecraft.properties"; then
     (cd "$root" && ./gradlew -q installDist) >&2
 fi
-exec java -Djava.awt.headless=true -Dlog4j2.configurationFile=classpath:mcpreview-logging.xml "-Dpreview.root=$root" -cp "$jar:$root/.runtime/client.jar:$root/.runtime/libraries/*" dev.mcpreview.Main "$@"
+exec java -Djava.awt.headless=true -Dlog4j2.configurationFile=classpath:mcpreview-logging.xml "-Dpreview.root=$root" -cp "$jar:$(cat "$classpath")" dev.mcpreview.Main "$@"

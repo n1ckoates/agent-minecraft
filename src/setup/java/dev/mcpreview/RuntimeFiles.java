@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -25,6 +26,8 @@ import java.util.Collection;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Properties;
+import java.util.stream.Collectors;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
@@ -34,15 +37,6 @@ import java.util.concurrent.TimeoutException;
 
 /** Fetch only the release client and its libraries. Never start it or install game assets. */
 public final class RuntimeFiles {
-    public static final String MINECRAFT_VERSION = "26.4";
-    // Pinning the version JSON pins the client, libraries and assets, which it lists by hash.
-    private static final String VERSION_SHA1 = "3a6156214e8e872d28b5b9e8a0ec6d668db7508c";
-    private static final String VERSION_URL =
-            "https://piston-meta.mojang.com/v1/packages/"
-                    + VERSION_SHA1
-                    + "/"
-                    + MINECRAFT_VERSION
-                    + ".json";
     private static final long MAX_METADATA = 8L << 20;
     private static final int PARALLEL = 24;
     private static final int ATTEMPTS = 4;
@@ -73,14 +67,30 @@ public final class RuntimeFiles {
                                 .connectTimeout(Duration.ofSeconds(15))
                                 .followRedirects(HttpClient.Redirect.NORMAL)
                                 .build()) {
-            install(cache, http);
+            Properties pins = new Properties();
+            try (var stream = Files.newInputStream(Path.of(args[1]))) {
+                pins.load(stream);
+            }
+            List<Item> installed = install(cache, http, pins);
+            String classpath = installed.stream().map(i -> i.path().toString())
+                    .collect(Collectors.joining(File.pathSeparator));
+            Path output = Path.of(args[2]);
+            Files.createDirectories(output.getParent());
+            Files.writeString(output, classpath);
         }
     }
 
-    private static void install(Path cache, HttpClient http) throws Exception {
-        var manifest = new Item(cache.resolve("26.4.json"), VERSION_URL, VERSION_SHA1, -1);
+    private static List<Item> install(Path cache, HttpClient http, Properties pins) throws Exception {
+        String id = pins.getProperty("minecraft.version");
+        String hash = pins.getProperty("minecraft.sha1");
+        if (id == null || !id.matches("[0-9]+([.][0-9]+)+")) throw new IOException("Invalid minecraft.version");
+        String url = "https://piston-meta.mojang.com/v1/packages/" + hash + "/" + id + ".json";
+        var manifest = new Item(cache.resolve(id + ".json"), url, hash, -1);
         fetch(http, manifest);
         var version = readJson(manifest.path());
+        if (!id.equals(version.get("id").getAsString())
+                || !pins.getProperty("java.version").equals(version.getAsJsonObject("javaVersion").get("majorVersion").getAsString()))
+            throw new IOException("Minecraft version metadata disagrees with minecraft.properties");
         String os = os(System.getProperty("os.name"));
         String arch = arch(System.getProperty("os.arch"));
         var wanted = new ArrayList<Item>();
@@ -97,7 +107,10 @@ public final class RuntimeFiles {
             String file = Path.of(artifact.get("path").getAsString()).getFileName().toString();
             wanted.add(item(cache.resolve("libraries").resolve(file), artifact));
         }
+        if (wanted.stream().map(Item::path).distinct().count() != wanted.size())
+            throw new IOException("Duplicate runtime artifact filenames in " + id);
         fetchAll(http, wanted);
+        return wanted;
     }
 
     /** Mojang rules: denied unless the last matching rule allows. No rules means allowed. */

@@ -12,7 +12,8 @@ import javax.imageio.ImageIO;
 public final class Main {
     static final String HELP =
             """
-            mcpreview • offline Minecraft Java 26.4 previews
+            mcpreview • offline Minecraft Java previews
+              --version                            report tool, Minecraft and Java versions
               world INPUT OUT.png X Y Z YAW PITCH [--feet] [--size 800x500] [--time night|day]
                     [--fov 70] [--brightness 0.5] [--fullbright] [--samples 3] [--distance N]
                     INPUT is a TSV, structure .nbt, Sponge .schem, world or dimension directory, region directory or .mca.
@@ -56,6 +57,19 @@ public final class Main {
             return;
         }
         try {
+            if (args.length == 1 && args[0].equals("--version")) {
+                var pins = new Properties();
+                try (var stream = Main.class.getResourceAsStream("/minecraft.properties")) {
+                    pins.load(stream);
+                }
+                var version = new JsonObject();
+                version.addProperty("tool", "mcpreview");
+                version.addProperty("version", Main.class.getPackage().getImplementationVersion());
+                version.addProperty("minecraft", pins.getProperty("minecraft.version"));
+                version.addProperty("java", Integer.parseInt(pins.getProperty("java.version")));
+                System.out.println(version);
+                return;
+            }
             JsonObject result = new Main().run(args);
             System.out.println(result);
             if (result.has("failed") && result.get("failed").getAsInt() > 0) {
