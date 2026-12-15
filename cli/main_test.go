@@ -1,0 +1,100 @@
+package main
+
+import (
+	"encoding/json"
+	"net"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestLaunch(t *testing.T) {
+	for _, a := range [][]string{{"--player"}, {"--player", "--headed"}, {"--player", "Scout", "--player", "B"}, {"--other"}} {
+		if _, e := parseLaunch(a); e == nil {
+			t.Fatal(a)
+		}
+	}
+	for _, a := range [][]string{nil, {"--foreground"}, {"--headed"}, {"--headed", "--foreground", "--player", "Scout"}} {
+		opts, e := parseLaunch(a)
+		s := strings.Join(a, " ")
+		if e != nil || opts.foreground != strings.Contains(s, "--foreground") || opts.headed != strings.Contains(s, "--headed") || opts.player == "Scout" != strings.Contains(s, "Scout") {
+			t.Fatal(a)
+		}
+	}
+	if offlineUUID("Steve") != "5627dd98-e6be-3c21-b8a8-e92344183641" {
+		t.Fatal("offline UUID")
+	}
+}
+func TestBoundaries(t *testing.T) {
+	for _, s := range []string{"localhost:0", "localhost:65536", "127.0.0.1:3/foo", "localhost.example", "localhost:", "192.168.1.1", "localhost@elsewhere.org"} {
+		if _, e := port(s); e == nil {
+			t.Fatal(s)
+		}
+	}
+	for a, want := range map[string]string{"localhost": "25565", "localhost:65535": "65535", "127.0.0.1:1": "1"} {
+		if got, e := port(a); e != nil || got != want {
+			t.Fatal(a)
+		}
+	}
+	for _, s := range []string{"..", "./name", "a/b", "", strings.Repeat("x", 25)} {
+		if sessionName.MatchString(s) {
+			t.Fatal(s)
+		}
+	}
+	if !sessionName.MatchString("player-2_a") {
+		t.Fatal("valid session")
+	}
+}
+func TestBatch(t *testing.T) {
+	a, b, e := parseBatch([]string{"--bail", "command /example start", "wait chat first round --new", "wait ticks 15"}, nil)
+	c, d, f := parseBatch([]string{"--bail"}, strings.NewReader(`[["command","example","start"],["wait","chat","first round","--new"],["wait","ticks",15]]`))
+	if e != nil || f != nil || !b || !d || !reflect.DeepEqual(a, c) {
+		t.Fatal(a, b, c, d, e, f)
+	}
+	for _, s := range []string{"[]", "[1]", "[[]]", `[["close"]]`, `[["connect","localhost"]]`, `[["command",""]]`, `[["use","--capture","x.png","--ticks",1]]`, `[["snapshot"]] true`} {
+		if _, _, e := parseBatch(nil, strings.NewReader(s)); e == nil {
+			t.Fatal(s)
+		}
+	}
+}
+func TestPrivateIPC(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "am-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	s := newSession(dir, "test")
+	if err = os.MkdirAll(s.dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("unix", s.socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	dst := filepath.Join(dir, "new folder", "first shot.png")
+	os.WriteFile(filepath.Join(s.dir, "frame-2.png"), []byte("png"), 0600)
+	go func() {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		var a []string
+		if json.NewDecoder(c).Decode(&a) != nil || len(a) != 3 || strings.Contains(a[2], dst) {
+			t.Error("unexpected wire", a)
+			return
+		}
+		c.Write([]byte(`{"ok":false,"results":[{"file":"frame-2.png"},{"error":"invalid slot"}]}`))
+	}()
+	reply, err := s.batch([]string{"--bail", "screenshot " + dst, "slot 19", "snapshot"}, nil)
+	data, _ := os.ReadFile(dst)
+	if err != nil || reply["ok"] != false || string(data) != "png" {
+		t.Fatal(reply, err)
+	}
+	if err = (step{dest: dst}).publish(s.dir, object{"file": "../other.png"}); err == nil {
+		t.Fatal("unsafe file")
+	}
+}

@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
-root=$(cd "$(dirname "$(realpath "$0")")" && pwd -P)
+root=$(dirname "$(realpath "$0")")
 dist="$root/build/install/agent-minecraft"
-if [ ! -f "$dist/mod/agent-minecraft-mod.jar" ]; then
+if [ ! -x "$dist/bin/agent-minecraft" ] || [ ! -f "$dist/mod/agent-minecraft-mod.jar" ]; then
     (cd "$root" && ./gradlew -q installDist) >&2
 fi
-exec java -Djava.awt.headless=true "-Dagent.root=$root" -cp "$dist/lib/*" dev.agentmc.Main "$@"
+exec "$dist/bin/agent-minecraft" "$@"
