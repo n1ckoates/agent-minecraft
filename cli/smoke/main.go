@@ -146,13 +146,14 @@ func run() int {
 			}
 			continue
 		}
-		if strings.HasPrefix(kv, "AGENT_MINECRAFT_ROOT=") {
+		if strings.HasPrefix(kv, "AGENT_MINECRAFT_HOME=") {
 			r.rep.Notes = append(r.rep.Notes, "ignored "+strings.SplitN(kv, "=", 2)[0]+" to test built-in paths")
 			continue
 		}
 		r.env = append(r.env, kv)
 	}
 
+	r.env = append(r.env, "AGENT_MINECRAFT_HOME="+root)
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), timeout-cleanupBudget)
 	defer cancel()

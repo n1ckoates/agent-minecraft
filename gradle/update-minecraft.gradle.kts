@@ -4,14 +4,15 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse.BodyHandlers
 import java.nio.file.Files
+import java.nio.file.StandardOpenOption.CREATE_NEW
 import java.nio.file.StandardCopyOption.*
 import java.security.MessageDigest
 import java.time.Duration
 import java.util.HexFormat
-import java.util.Properties
+import groovy.json.JsonOutput
 
 // Run separately. Other tasks have already read the pins during Gradle configuration.
-val pinsFile = file("minecraft.properties")
+val pinsFile = file("package.json")
 tasks.register("updateMinecraft") {
     group = "maintenance"
     description = "Resolve the latest stable Minecraft release and atomically refresh the pins."
@@ -40,7 +41,7 @@ tasks.register("updateMinecraft") {
         check(game["id"] == id && game["type"] == "release")
         val java = (game["javaVersion"] as Map<*, *>)["majorVersion"] as Int
         check(java > 0)
-        val pins = linkedMapOf("minecraft.version" to id, "minecraft.sha1" to hash, "java.version" to java.toString())
+
 
         val api = "https://meta.fabricmc.net/v2/versions/loader/$id"
         val loader = rows(JsonSlurper().parse(fetch(api))).map { it["loader"] as Map<*, *> }
@@ -55,24 +56,40 @@ tasks.register("updateMinecraft") {
         val jar = fetch(url)
         val checksum = fetch("$url.sha1").decodeToString().trim()
         check(jar.isNotEmpty() && sha1(jar) == checksum) { "Fabric Loader checksum mismatch" }
-        pins["fabric.loader.version"] = version
-        pins["fabric.loader.sha1"] = checksum
-        pins["fabric.loader.size"] = jar.size.toString()
-
-        val old = Properties().apply { pinsFile.inputStream().use { load(it) } }
-        val changes = pins.filter { (key, value) -> old.getProperty(key) != value }
-        if (changes.isEmpty()) {
+        val pins = linkedMapOf(
+            "version" to id, "sha1" to hash, "java" to java,
+            "fabricLoader" to linkedMapOf("version" to version, "sha1" to checksum, "size" to jar.size)
+        )
+        val pkg = json(pinsFile.readBytes()).entries.associate { it.key as String to it.value }
+        val old = pkg["minecraft"] as Map<*, *>
+        if (old == pins) {
             logger.lifecycle("Minecraft $id is up to date. No pins changed.")
-        } else {
-            val temp = Files.createTempFile(pinsFile.parentFile.toPath(), "minecraft-", ".tmp")
-            try {
-                Files.writeString(temp, pins.entries.joinToString("\n", postfix = "\n") { "${it.key}=${it.value}" })
-                Files.move(temp, pinsFile.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
-            } finally {
-                Files.deleteIfExists(temp)
-            }
-            changes.forEach { (key, value) -> logger.lifecycle("$key  ${old[key]} -> $value") }
-            logger.lifecycle("Minecraft $id requires JDK $java. Next run ./gradlew test installDist, then ./gradlew smokeTest.")
+            return@doLast
         }
+
+        val gameChanged = old["version"] != id
+        val change = file(".changeset/minecraft-$id.md")
+        val temp = Files.createTempFile(pinsFile.parentFile.toPath(), "minecraft-", ".tmp")
+        try {
+            val updated = pkg + ("minecraft" to pins)
+            val json = JsonOutput.prettyPrint(JsonOutput.toJson(updated)).lines().joinToString("\n") {
+                " ".repeat(it.takeWhile { c -> c == ' ' }.length / 2) + it.trimStart()
+            }
+            Files.writeString(temp, json + "\n")
+            if (gameChanged) {
+                change.parentFile.mkdirs()
+                val note = "---\ndefault: major\n---\n\n# Target Minecraft $id\n\n" +
+                    "Client control and offline previews now require Minecraft $id and Java $java.\n"
+                if (change.exists()) {
+                    check(change.readText().lines().contains("default: major")) { "Expected major bump in $change" }
+                } else {
+                    Files.writeString(change.toPath(), note, CREATE_NEW)
+                }
+            }
+            Files.move(temp, pinsFile.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(temp)
+        }
+        logger.lifecycle("Updated package.json for Minecraft $id, Java $java and Fabric Loader $version.")
     }
 }

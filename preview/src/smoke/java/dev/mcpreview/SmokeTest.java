@@ -35,7 +35,7 @@ import javax.imageio.ImageIO;
 
 /**
  * Manual end-to-end check after a Minecraft upgrade. Generates small generic fixtures under
- * build/smoke, drives the installed ./mcpreview launcher like a user would, checks basic visual
+ * build/smoke, drives the installed ../agent-minecraft preview launcher like a user would, checks basic visual
  * invariants and writes build/smoke/contact-sheet.png for a human to look at.
  *
  * <p>Needs the GPU for post effects (Vulkan and OpenGL). Never starts a Minecraft client or server.
@@ -64,8 +64,8 @@ public final class SmokeTest {
 
     public static void main(String[] args) throws Exception {
         System.setProperty("java.awt.headless", "true");
-        if (!Files.isExecutable(ROOT.resolve("mcpreview")))
-            throw new IllegalStateException("Run from the mcpreview repository root: " + ROOT);
+        if (!Files.isExecutable(ROOT.resolve("../agent-minecraft")))
+            throw new IllegalStateException("Run from the preview module directory: " + ROOT);
         SharedConstants.tryDetectVersion();
         var smoke = new SmokeTest();
         smoke.prepare();
@@ -115,9 +115,10 @@ public final class SmokeTest {
 
     private Run run(String... args) throws Exception {
         var command = new ArrayList<String>();
-        command.add(ROOT.resolve("mcpreview").toString());
+        command.add(ROOT.resolve("../agent-minecraft").toString());
+        command.add("preview");
         command.addAll(List.of(args));
-        System.out.println("  $ mcpreview " + String.join(" ", args).replace(OUT + "/", ""));
+        System.out.println("  $ agent-minecraft preview " + String.join(" ", args).replace(OUT + "/", ""));
         Path stdout = Files.createTempFile(OUT, "stdout", ".txt"),
                 stderr = Files.createTempFile(OUT, "stderr", ".txt");
         try {
@@ -216,7 +217,7 @@ public final class SmokeTest {
     private static String packMetadata() {
         var format = SharedConstants.getCurrentVersion().packVersion(PackType.CLIENT_RESOURCES);
         String pair = "[" + format.major() + "," + format.minor() + "]";
-        return "{'pack':{'description':'mcpreview smoke test','min_format':%s,'max_format':%s}}"
+        return "{'pack':{'description':'agent-minecraft preview smoke test','min_format':%s,'max_format':%s}}"
                 .formatted(pair, pair);
     }
 
@@ -875,7 +876,7 @@ public final class SmokeTest {
         g.fillRect(0, 0, w, h);
         g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
         g.setColor(failures.isEmpty() ? new Color(0x7CD67C) : new Color(0xFF7070));
-        g.drawString("mcpreview smoke: " + passed + " passed, " + failures.size() + " failed", pad, 20);
+        g.drawString("agent-minecraft preview smoke: " + passed + " passed, " + failures.size() + " failed", pad, 20);
         g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
         for (int i = 0; i < tiles.size(); i++) {
             Tile t = tiles.get(i);

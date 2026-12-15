@@ -1,31 +1,35 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
-	"path/filepath"
+
 	"strings"
 	"testing"
 )
 
 func TestReleaseInputs(t *testing.T) {
-	root := t.TempDir()
-	data, err := os.ReadFile("../minecraft.properties")
+	data, err := os.ReadFile("../package.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []string{"minecraft.version=../escape", "java.version=-1", "fabric.loader.size=abc", "fabric.loader.sha1=abc", "minecraft.sha1=123", "fabric.loader.version="} {
-		fields := strings.Split(string(data), "\n")
-		key, _, _ := strings.Cut(bad, "=")
-		for i, line := range fields {
-			if strings.HasPrefix(line, key+"=") {
-				fields[i] = bad
-			}
-		}
-		if err := os.WriteFile(filepath.Join(root, "minecraft.properties"), []byte(strings.Join(fields, "\n")), 0600); err != nil {
+	if _, err := parseRelease(data); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"version", "sha1", "java", "fabricLoader.size", "fabricLoader.version", "fabricLoader.sha1"} {
+		var pkg object
+		if err := json.Unmarshal(data, &pkg); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := readRelease(root); err == nil {
-			t.Errorf("accepted %s", bad)
+		fields := pkg["minecraft"].(object)
+		if _, name, ok := strings.Cut(key, "."); ok {
+			fields = fields["fabricLoader"].(object)
+			key = name
+		}
+		fields[key] = "../escape"
+		bad, _ := json.Marshal(pkg)
+		if _, err := parseRelease(bad); err == nil {
+			t.Errorf("accepted invalid %s", key)
 		}
 	}
 }

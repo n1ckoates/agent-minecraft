@@ -6,15 +6,14 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 )
 
 const help = `agent-minecraft [--session NAME] COMMAND
   --version                            report the tool and pinned game versions
+  preview --help                       inspect and render offline without starting a client
   install                              verify or install shared Minecraft and Fabric files
   launch [--foreground] [--headed] [--player NAME]
   sessions                             list running clients
@@ -45,8 +44,6 @@ Set MINECRAFT_HOME to override the launcher cache directory (absolute path).
 Default session is "default". Launch hides the window unless --headed is specified.
 `
 
-var toolVersion = "dev" // supplied by Gradle
-
 type object = map[string]any
 
 var sessionName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,24}$`)
@@ -67,7 +64,7 @@ func port(address string) (string, error) {
 	return strconv.Itoa(n), nil
 }
 
-func main() {
+func launchCLI() {
 	if err := run(os.Args[1:]); err != nil {
 		if !errors.Is(err, errBatch) {
 			json.NewEncoder(os.Stderr).Encode(object{"error": err.Error()})
@@ -88,15 +85,18 @@ func run(args []string) error {
 		fmt.Print(help)
 		return nil
 	}
-	root := os.Getenv("AGENT_MINECRAFT_ROOT")
-	if root == "" {
-		exe, err := os.Executable()
-		if err != nil {
-			return err
-		}
-		root = filepath.Join(filepath.Dir(exe), "../../../..")
+	root, err := stateHome()
+	if err != nil {
+		return err
 	}
 	s := newSession(root, name)
+	if args[0] == "preview" {
+		if len(args) == 2 && args[1] == "--version" {
+			args = args[1:]
+		} else {
+			return s.preview(args[1:])
+		}
+	}
 	result, err := s.execute(args)
 	if err != nil {
 		return err
@@ -132,16 +132,9 @@ func (s *session) execute(a []string) (object, error) {
 			if err != nil {
 				return nil, err
 			}
-			return object{"tool": "agent-minecraft", "version": toolVersion, "minecraft": p.minecraftVersion, "fabricLoader": p.loaderVersion, "java": p.java}, nil
+			return object{"tool": "agent-minecraft", "version": p.toolVersion, "minecraft": p.minecraftVersion, "fabricLoader": p.loaderVersion, "java": p.java}, nil
 		case "install":
-			rt, err := s.runtime()
-			if err != nil {
-				return nil, err
-			}
-			// The build consumes the launcher's exact ordered classpath, never the cache directory.
-			if out := os.Getenv("AGENT_BUILD_CLASSPATH"); out != "" {
-				err = os.WriteFile(out, []byte(strings.Join(rt.Classpath, string(os.PathListSeparator))), 0644)
-			}
+			_, err := s.runtime(fullClient)
 			return object{"ok": true}, err
 		case "sessions":
 			return listSessions(s.root)

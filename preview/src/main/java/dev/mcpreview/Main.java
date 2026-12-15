@@ -10,35 +10,7 @@ import java.util.*;
 import javax.imageio.ImageIO;
 
 public final class Main {
-    static final String HELP =
-            """
-            mcpreview • offline Minecraft Java previews
-              --version                            report tool, Minecraft and Java versions
-              world INPUT OUT.png X Y Z YAW PITCH [--feet] [--size 800x500] [--time night|day]
-                    [--fov 70] [--brightness 0.5] [--fullbright] [--samples 3] [--distance N]
-                    INPUT is a TSV, structure .nbt, Sponge .schem, world or dimension directory, region directory or .mca.
-              world INPUT --views VIEWS.json --out DIR [--contact-sheet] [world options and --effects]
-                    VIEWS.json is a JSON array of {"name": "hall", "position": [X, Y, Z], "yaw": 180, "pitch": -6}.
-                    A record may also set feet, size ("WxH"), fov, samples, time, brightness, fullbright,
-                    distance, effects (null for none) and ticks. Writes DIR/NAME.png per view, plus
-                    DIR/contact-sheet.png with --contact-sheet. Reads and bakes the input once for nearby views.
-              block STATE OUT.png [--yaw 150] [--pitch 25] [--size 512x512] [--samples 3]
-              item ID OUT.png [--view turntable|firstperson|thirdperson|gui|head]
-                    [--yaw DEGREES] [--pitch DEGREES] [--cooldown 0..1] [--flag] [--size WxH]
-              model ID OUT.png   same views, directly load models/<path>.json
-              texture ID_OR_FILE.png OUT.png [--scale 1..128] [--frame N]
-              effect ID[,ID...] IMAGE.png OUT.png [--depth METERS] [--switch IMAGE.png --at TICK]
-              check --pack DIR_OR_ZIP [--backend vulkan|opengl]
-                    Validate models, textures, items, blockstates, sounds, animations and post effects.
-
-            Set MINECRAFT_HOME to override the launcher cache directory (absolute path).
-            Add --pack DIR_OR_ZIP to layer a resource pack over vanilla. IDs default to minecraft:.
-            Use --effects ID[,ID...] on world or block for depth-aware post effects.
-            For effects, use --ticks 10 or e.g. --ticks 0,3,8,15 for a contact sheet,
-            --start 100 for the initial game tick and --backend vulkan (default) or opengl.
-            Outputs PNGs and a JSON result. Camera coordinates are eye positions unless --feet is set.
-            """
-                    + Inspection.HELP;
+    static final String HELP = "See agent-minecraft preview --help for usage";
     // Read vanilla resources from the same JAR that supplies the game classes.
     static final Path CLIENT = clientJar();
 
@@ -57,27 +29,8 @@ public final class Main {
     private static final Set<String> FLAGS = Set.of("fullbright", "feet", "flag", "contact-sheet");
 
     public static void main(String[] args) {
-        if (args.length == 0
-                || List.of(args).contains("--help")
-                || args[0].equals("help")
-                || args[0].equals("-h")) {
-            System.out.print(HELP);
-            return;
-        }
         try {
-            if (args.length == 1 && args[0].equals("--version")) {
-                var pins = new Properties();
-                try (var stream = Main.class.getResourceAsStream("/minecraft.properties")) {
-                    pins.load(stream);
-                }
-                var version = new JsonObject();
-                version.addProperty("tool", "mcpreview");
-                version.addProperty("version", Main.class.getPackage().getImplementationVersion());
-                version.addProperty("minecraft", pins.getProperty("minecraft.version"));
-                version.addProperty("java", Integer.parseInt(pins.getProperty("java.version")));
-                System.out.println(version);
-                return;
-            }
+            if (args.length == 0) throw new IllegalArgumentException(HELP);
             JsonObject result = new Main().run(args);
             System.out.println(result);
             if (result.has("failed") && result.get("failed").getAsInt() > 0) {

@@ -138,8 +138,16 @@ type assetIndexJSON struct {
 }
 
 // Only published artifacts go into the launcher. The lock, Fabric profile and
-// extracted natives belong to this checkout. Other installs may run concurrently.
-func (p release) installRuntime(shared, root string) (RuntimeFiles, error) {
+// extracted natives belong to the tool. Other installs may run concurrently.
+type runtimeMode int
+
+const (
+	vanilla    runtimeMode = iota // offline previews
+	compileMod                    // Fabric dependencies, no game assets
+	fullClient
+)
+
+func (p release) installRuntime(shared, root string, mode runtimeMode) (RuntimeFiles, error) {
 	if !filepath.IsAbs(shared) || strings.ContainsRune(shared, os.PathListSeparator) {
 		return RuntimeFiles{}, fmt.Errorf("invalid Minecraft directory %q", shared)
 	}
@@ -161,7 +169,7 @@ func (p release) installRuntime(shared, root string) (RuntimeFiles, error) {
 		return RuntimeFiles{}, fmt.Errorf("lock %s: %w", lock.Name(), err)
 	}
 	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
-	return p.install(context.Background(), newHTTPClient(), shared, root, osName(runtime.GOOS), archName(runtime.GOARCH))
+	return p.install(context.Background(), newHTTPClient(), shared, root, osName(runtime.GOOS), archName(runtime.GOARCH), mode)
 }
 
 func newHTTPClient() *http.Client {
@@ -183,7 +191,7 @@ func httpsRedirects(request *http.Request, via []*http.Request) error {
 	return nil
 }
 
-func (p release) install(ctx context.Context, client *http.Client, shared, root, goos, arch string) (RuntimeFiles, error) {
+func (p release) install(ctx context.Context, client *http.Client, shared, root, goos, arch string, mode runtimeMode) (RuntimeFiles, error) {
 	fabric := filepath.Join(root, "fabric")
 	assets := filepath.Join(shared, "assets")
 	versionDir := filepath.Join(shared, "versions", p.minecraftVersion)
@@ -210,46 +218,61 @@ func (p release) install(ctx context.Context, client *http.Client, shared, root,
 	}
 
 	if version.ID != p.minecraftVersion || version.Java.Major != p.java {
-		return RuntimeFiles{}, fmt.Errorf("metadata for %s (Java %d) disagrees with minecraft.properties", version.ID, version.Java.Major)
-	}
-	profileURL := "https://meta.fabricmc.net/v2/versions/loader/" + p.minecraftVersion + "/" + p.loaderVersion + "/profile/json"
-	profileItem, err := newItem(
-		filepath.Join(fabric, "profile-"+p.loaderVersion+"-"+p.minecraftVersion+".json"), profileURL, "", -1)
-	if err != nil {
-		return RuntimeFiles{}, err
-	}
-	if err := fetch(ctx, client, profileItem); err != nil {
-		return RuntimeFiles{}, err
+		return RuntimeFiles{}, fmt.Errorf("metadata for %s (Java %d) disagrees with package.json", version.ID, version.Java.Major)
 	}
 	var profile profileJSON
-	if err := readJSON(profileItem.path, &profile); err != nil {
-		return RuntimeFiles{}, err
-	}
-	if profile.InheritsFrom != p.minecraftVersion {
-		return RuntimeFiles{}, fmt.Errorf("Fabric profile targets Minecraft %s, expected %s", profile.InheritsFrom, p.minecraftVersion)
-	}
-	if profile.MainClass != knotMainClass {
-		return RuntimeFiles{}, fmt.Errorf("unexpected Fabric main class %q", profile.MainClass)
-	}
+	if mode != vanilla {
+		profileURL := "https://meta.fabricmc.net/v2/versions/loader/" + p.minecraftVersion + "/" + p.loaderVersion + "/profile/json"
+		profileItem, err := newItem(
+			filepath.Join(fabric, "profile-"+p.loaderVersion+"-"+p.minecraftVersion+".json"), profileURL, "", -1)
+		if err != nil {
+			return RuntimeFiles{}, err
+		}
+		if err := fetch(ctx, client, profileItem); err != nil {
+			return RuntimeFiles{}, err
+		}
 
-	assetIndex := version.AssetIndex.ID
-	if assetIndex == "" {
-		return RuntimeFiles{}, errors.New("version JSON has no asset index")
-	}
-	indexPath, err := inside(filepath.Join(assets, "indexes"), assetIndex+".json")
-	if err != nil {
-		return RuntimeFiles{}, err
-	}
-	indexItem, err := downloadItem(indexPath, &version.AssetIndex.download, "asset index")
-	if err != nil {
-		return RuntimeFiles{}, err
-	}
-	indexItem.legacy = filepath.Join(root, "assets", "indexes", assetIndex+".json")
-	gameAssets, indexPath, err := resolveIndex(ctx, client, indexItem, assets, root)
-	if err != nil {
-		return RuntimeFiles{}, err
-	}
+		if err := readJSON(profileItem.path, &profile); err != nil {
+			return RuntimeFiles{}, err
+		}
+		if profile.InheritsFrom != p.minecraftVersion {
+			return RuntimeFiles{}, fmt.Errorf("Fabric profile targets Minecraft %s, expected %s", profile.InheritsFrom, p.minecraftVersion)
+		}
+		if profile.MainClass != knotMainClass {
+			return RuntimeFiles{}, fmt.Errorf("unexpected Fabric main class %q", profile.MainClass)
+		}
 
+	}
+	var gameAssets, assetIndex string
+	var objects []item
+	if mode == fullClient {
+		assetIndex = version.AssetIndex.ID
+		if assetIndex == "" {
+			return RuntimeFiles{}, errors.New("version JSON has no asset index")
+		}
+		indexPath, err := inside(filepath.Join(assets, "indexes"), assetIndex+".json")
+		if err != nil {
+			return RuntimeFiles{}, err
+		}
+		indexItem, err := downloadItem(indexPath, &version.AssetIndex.download, "asset index")
+		if err != nil {
+			return RuntimeFiles{}, err
+		}
+		indexItem.legacy = filepath.Join(root, "assets", "indexes", assetIndex+".json")
+		gameAssets, indexPath, err = resolveIndex(ctx, client, indexItem, assets, root)
+		if err != nil {
+			return RuntimeFiles{}, err
+		}
+
+		var index assetIndexJSON
+		if err := readJSON(indexPath, &index); err != nil {
+			return RuntimeFiles{}, err
+		}
+		objects, err = assetObjects(assets, index)
+		if err != nil {
+			return RuntimeFiles{}, err
+		}
+	}
 	// Fabric first, so that its version wins if vanilla ever ships the same artifact.
 	var libraries []item
 	seen := map[string]bool{}
@@ -293,14 +316,6 @@ func (p release) install(ctx context.Context, client *http.Client, shared, root,
 		return RuntimeFiles{}, err
 	}
 
-	var index assetIndexJSON
-	if err := readJSON(indexPath, &index); err != nil {
-		return RuntimeFiles{}, err
-	}
-	objects, err := assetObjects(assets, index)
-	if err != nil {
-		return RuntimeFiles{}, err
-	}
 	clientJar.legacy = filepath.Join(root, "client.jar")
 	wanted := map[string]item{clientJar.path: clientJar}
 	for _, library := range libraries {
@@ -323,6 +338,9 @@ func (p release) install(ctx context.Context, client *http.Client, shared, root,
 	}
 	classpath = append(classpath, clientJar.path)
 
+	if mode != fullClient {
+		return RuntimeFiles{Classpath: classpath, MinecraftVersion: p.minecraftVersion}, nil
+	}
 	natives := filepath.Join(root, "natives")
 	for _, directory := range []string{"java", "jna", "lwjgl", "netty"} {
 		if err := os.MkdirAll(filepath.Join(natives, directory), 0o755); err != nil {

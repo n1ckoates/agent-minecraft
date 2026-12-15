@@ -1,0 +1,25 @@
+{
+  "name": "agent-minecraft",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Control real Minecraft Java clients and preview builds, items and shaders offline.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/n1ckoates/agent-minecraft.git"
+  },
+  "bin": {
+    "agent-minecraft": "bin/agent-minecraft.cjs"
+  },
+  "keywords": ["minecraft", "agent", "cli", "fabric", "automation", "rendering", "resource-pack"],
+  "minecraft": {
+    "version": "26.4",
+    "sha1": "bd4b52d05a8ff49bef228d21b9ea5f60fda1d70a",
+    "java": 25,
+    "fabricLoader": {
+      "version": "0.20.1",
+      "sha1": "7c7f9831e9f27b303d5d08decb5f4258a9f03296",
+      "size": 1988880
+    }
+  }
+}

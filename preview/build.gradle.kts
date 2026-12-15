@@ -1,55 +1,31 @@
-import java.util.Properties
-
 plugins { java }
 group = "dev.mcpreview"
-version = "0.1.0"
+version = rootProject.version
 repositories { mavenCentral() }
+java.toolchain.languageVersion.set(rootProject.extensions.getByType<JavaPluginExtension>().toolchain.languageVersion)
+val game = rootProject.extra["previewGame"] as FileCollection
 
-val pinsFile = file("minecraft.properties")
-val pins = Properties().apply { pinsFile.inputStream().use { load(it) } }
-java.toolchain.languageVersion = JavaLanguageVersion.of(pins.getProperty("java.version").toInt())
-
-val setup = sourceSets.create("setup")
 dependencies {
-    add(setup.implementationConfigurationName, "com.google.code.gson:gson:2.13.2")
     testImplementation(platform("org.junit:junit-bom:5.13.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-val classpathFile = layout.buildDirectory.file("minecraft-classpath.txt")
-val runtimeFiles = tasks.register<JavaExec>("runtimeFiles") {
-    classpath = setup.runtimeClasspath
-    mainClass.set("dev.mcpreview.RuntimeFiles")
-    inputs.file(pinsFile)
-    args(projectDir.resolve(".runtime"), pinsFile, classpathFile.get().asFile)
-}
-// Resolve only after setup. Cached JARs from earlier releases are never on this path.
-val game = files(runtimeFiles.map {
-    classpathFile.get().asFile.readText().split(File.pathSeparatorChar).map(::File)
-})
 sourceSets.main { compileClasspath += game }
 sourceSets.test {
-    compileClasspath += game + setup.output
-    runtimeClasspath += game + setup.output
+    compileClasspath += game
+    runtimeClasspath += game
 }
 tasks.compileJava {
-    dependsOn(runtimeFiles)
-    inputs.file(pinsFile)
+    dependsOn(":previewFiles")
     options.compilerArgs.add("-proc:none")
 }
-tasks.processResources { from(pinsFile) }
+
 tasks.test { useJUnitPlatform() }
 tasks.jar {
-    archiveFileName.set("mcpreview.jar")
+    archiveFileName.set("preview.jar")
     manifest { attributes("Implementation-Version" to project.version) }
 }
-tasks.register<Copy>("installDist") {
-    dependsOn(tasks.jar)
-    from(pinsFile)
-    into(layout.buildDirectory.dir("install"))
-}
-
 // Bake this once so individual previews don't need to bootstrap the game registries.
 val defaultsDir = layout.buildDirectory.dir("generated/blockDefaults")
 val defaultsFile = defaultsDir.map { it.file("defaults.properties") }
@@ -59,7 +35,7 @@ val blockDefaults = tasks.register<JavaExec>("blockDefaults") {
     mainClass.set("dev.mcpreview.BlockDefaults")
     systemProperty("log4j2.configurationFile", "classpath:mcpreview-logging.xml")
     args(defaultsFile.get().asFile.absolutePath)
-    inputs.file(pinsFile)
+    inputs.file(rootProject.file("package.json"))
     outputs.file(defaultsFile)
 }
 tasks.jar { dependsOn(blockDefaults); from(defaultsDir) }
@@ -76,11 +52,9 @@ tasks.named<JavaCompile>(smoke.compileJavaTaskName) { options.compilerArgs.add("
 tasks.register<JavaExec>("smokeTest") {
     group = "verification"
     description = "Render offline fixtures and check both graphics backends."
-    dependsOn("installDist")
+    dependsOn(":installDist")
     classpath = smoke.runtimeClasspath
     mainClass.set("dev.mcpreview.SmokeTest")
     systemProperty("java.awt.headless", "true")
     systemProperty("log4j2.configurationFile", "classpath:mcpreview-logging.xml")
 }
-
-apply(from = "gradle/update-minecraft.gradle.kts")

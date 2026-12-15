@@ -117,7 +117,7 @@ func (s *session) launch(args []string) (object, error) {
 		return nil, err
 	}
 	if len(s.socket) >= 104 {
-		return nil, errors.New("checkout path too long for Unix socket, shorten path or session name")
+		return nil, errors.New("Unix socket path too long, shorten AGENT_MINECRAFT_HOME or session name")
 	}
 	if err = os.MkdirAll(s.dir, 0700); err != nil {
 		return nil, err
@@ -136,7 +136,7 @@ func (s *session) launch(args []string) (object, error) {
 	if err = os.Remove(s.socket); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	rt, err := s.runtime()
+	rt, err := s.runtime(fullClient)
 	if err != nil {
 		return nil, err
 	}
@@ -144,11 +144,10 @@ func (s *session) launch(args []string) (object, error) {
 	if err = os.MkdirAll(filepath.Join(game, "mods"), 0700); err != nil {
 		return nil, err
 	}
-	mod, err := os.ReadFile(filepath.Join(s.root, "build/install/agent-minecraft/mod/agent-minecraft-mod.jar"))
-	if err != nil {
-		return nil, err
+	if len(modJar) == 0 {
+		return nil, errors.New("use the CLI built by ./gradlew installDist")
 	}
-	if err = os.WriteFile(filepath.Join(game, "mods", "agent-minecraft.jar"), mod, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(game, "mods", "agent-minecraft.jar"), modJar, 0600); err != nil {
 		return nil, err
 	}
 	options := filepath.Join(game, "options.txt")

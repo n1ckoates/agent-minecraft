@@ -332,7 +332,7 @@ func TestColdInstallIntoScratch(t *testing.T) {
 	local := t.TempDir()
 	start := time.Now()
 	files := captureStdout(t, func() RuntimeFiles {
-		files, err := currentRelease(t).installRuntime(root, local)
+		files, err := currentRelease(t).installRuntime(root, local, fullClient)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -348,7 +348,7 @@ func TestColdInstallIntoScratch(t *testing.T) {
 	}
 
 	start = time.Now()
-	again, err := currentRelease(t).installRuntime(root, local)
+	again, err := currentRelease(t).installRuntime(root, local, fullClient)
 	if err != nil {
 		t.Fatal(err)
 	}
