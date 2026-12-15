@@ -15,7 +15,6 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.client.resources.server.DownloadedPackSource;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -41,22 +40,12 @@ import net.minecraft.world.scores.Scoreboard;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
 /** Camera, view, TAB, pack and block observations. Call only on the game thread. */
 final class WorldView {
-    private static final Method TAB_PLAYERS =
-            Snapshot.method(PlayerTabOverlay.class, "getPlayerInfos");
-    private static final Field TAB_HEADER = Snapshot.field(PlayerTabOverlay.class, "header");
-    private static final Field TAB_FOOTER = Snapshot.field(PlayerTabOverlay.class, "footer");
-    private static final Field TAB_VISIBLE = Snapshot.field(PlayerTabOverlay.class, "visible");
-    private static final Field PACK_MANAGER = Snapshot.field(DownloadedPackSource.class, "manager");
-
     private WorldView() {}
 
     // Camera and per-entity view state
@@ -197,15 +186,14 @@ final class WorldView {
         if (connection == null || hud == null) return JsonNull.INSTANCE;
         PlayerTabOverlay overlay = hud.getTabList();
         JsonObject out = new JsonObject();
-        if (Snapshot.read(TAB_VISIBLE, overlay) instanceof Boolean open)
-            out.addProperty("open", open);
-        Snapshot.string(out, "header", Snapshot.longText(Snapshot.read(TAB_HEADER, overlay)));
-        Snapshot.string(out, "footer", Snapshot.longText(Snapshot.read(TAB_FOOTER, overlay)));
+        out.addProperty("open", (Boolean) Access.TAB_VISIBLE.get(overlay));
+        Snapshot.string(out, "header", Snapshot.longText(Access.TAB_HEADER.get(overlay)));
+        Snapshot.string(out, "footer", Snapshot.longText(Access.TAB_FOOTER.get(overlay)));
 
-        List<PlayerInfo> players = displayOrder(overlay);
-        boolean ordered = players != null;
-        if (players == null) players = new ArrayList<>(connection.getListedOnlinePlayers());
-        out.addProperty("ordered", ordered);
+        // The overlay's own sorted and capped list. Access checks it at startup.
+        @SuppressWarnings("unchecked")
+        List<PlayerInfo> players = (List<PlayerInfo>) Access.TAB_PLAYERS.invoke(overlay);
+        out.addProperty("ordered", true);
 
         Scoreboard scoreboard = mc.level == null ? null : mc.level.getScoreboard();
         Objective objective =
@@ -239,17 +227,6 @@ final class WorldView {
         }
         out.add("entries", entries);
         return out;
-    }
-
-    /** The overlay's own sorted and capped list, or null if this client build moved it. */
-    @SuppressWarnings("unchecked")
-    private static List<PlayerInfo> displayOrder(PlayerTabOverlay overlay) {
-        if (TAB_PLAYERS == null) return null;
-        try {
-            return (List<PlayerInfo>) TAB_PLAYERS.invoke(overlay);
-        } catch (ReflectiveOperationException | RuntimeException failed) {
-            return null;
-        }
     }
 
     // Resource packs
@@ -291,37 +268,24 @@ final class WorldView {
 
     /** Per-pack download and activation state for server-pushed packs, read from private fields. */
     private static JsonElement serverPacks(Minecraft mc) {
-        Object manager = Snapshot.read(PACK_MANAGER, mc.getDownloadedPackSource());
+        Object manager = Access.PACK_MANAGER.get(mc.getDownloadedPackSource());
         if (manager == null) return JsonNull.INSTANCE;
         JsonObject out = new JsonObject();
-        Object prompt =
-                Snapshot.read(Snapshot.field(manager.getClass(), "packPromptStatus"), manager);
-        if (prompt instanceof Enum<?> status)
+        if (Access.PACK_PROMPT.get(manager) instanceof Enum<?> status)
             out.addProperty("prompt", status.name().toLowerCase(Locale.ROOT));
         JsonArray entries = new JsonArray();
-        if (Snapshot.read(Snapshot.field(manager.getClass(), "packs"), manager)
-                instanceof List<?> packs) {
-            for (Object pack : packs) {
-                JsonObject entry = new JsonObject();
-                Class<?> type = pack.getClass();
-                for (String name :
-                        new String[] {
-                            "id",
-                            "hash",
-                            "downloadStatus",
-                            "activationStatus",
-                            "removalReason",
-                            "promptAccepted"
-                        }) {
-                    Object value = Snapshot.read(Snapshot.field(type, name), pack);
-                    if (value == null) continue;
-                    if (value instanceof Enum<?> e)
-                        entry.addProperty(name, e.name().toLowerCase(Locale.ROOT));
-                    else if (value instanceof Boolean b) entry.addProperty(name, b);
-                    else entry.addProperty(name, value.toString());
-                }
-                entries.add(entry);
+        for (Object pack : (List<?>) Access.PACK_LIST.get(manager)) {
+            JsonObject entry = new JsonObject();
+            for (var field : Access.PACK_FIELDS) {
+                // Null is genuine state, such as a pack that has not been removed.
+                Object value = field.get(pack);
+                if (value == null) continue;
+                if (value instanceof Enum<?> e)
+                    entry.addProperty(field.name(), e.name().toLowerCase(Locale.ROOT));
+                else if (value instanceof Boolean b) entry.addProperty(field.name(), b);
+                else entry.addProperty(field.name(), value.toString());
             }
+            entries.add(entry);
         }
         out.add("entries", entries);
         return out;

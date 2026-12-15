@@ -27,7 +27,6 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
-import java.lang.reflect.Field;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -41,20 +40,6 @@ import java.util.Set;
 final class ScreenView {
     private static final int MAX_WIDGETS = 128;
 
-    private static final Field RENDERABLES = Snapshot.field(Screen.class, "renderables");
-    private static final Field DISCONNECT_DETAILS =
-            Snapshot.field(DisconnectedScreen.class, "details");
-    private static final Field CONFIRM_MESSAGE = Snapshot.field(ConfirmScreen.class, "message");
-    private static final Field PROGRESS_HEADER = Snapshot.field(ProgressScreen.class, "header");
-    private static final Field PROGRESS_STAGE = Snapshot.field(ProgressScreen.class, "stage");
-    private static final Field PROGRESS = Snapshot.field(ProgressScreen.class, "progress");
-    private static final Field SIGN_MESSAGES =
-            Snapshot.field(AbstractSignEditScreen.class, "messages");
-    private static final Field BOOK_ACCESS = Snapshot.field(BookViewScreen.class, "bookAccess");
-    private static final Field BOOK_PAGE = Snapshot.field(BookViewScreen.class, "currentPage");
-    private static final Field EDIT_PAGES = Snapshot.field(BookEditScreen.class, "pages");
-    private static final Field EDIT_PAGE = Snapshot.field(BookEditScreen.class, "currentPage");
-
     private ScreenView() {}
 
     /** Accessible text of the open screen, or null without one. */
@@ -65,23 +50,23 @@ final class ScreenView {
         Snapshot.string(out, "title", Snapshot.longText(screen.getTitle()));
 
         if (screen instanceof DisconnectedScreen
-                && Snapshot.read(DISCONNECT_DETAILS, screen)
+                && Access.DISCONNECT_DETAILS.get(screen)
                         instanceof DisconnectionDetails details) {
             Snapshot.string(out, "disconnectReason", Snapshot.longText(details.reason()));
         }
         if (screen instanceof ConfirmScreen) {
             Snapshot.string(
-                    out, "message", Snapshot.longText(Snapshot.read(CONFIRM_MESSAGE, screen)));
+                    out, "message", Snapshot.longText(Access.CONFIRM_MESSAGE.get(screen)));
         }
         if (screen instanceof ProgressScreen) {
             Snapshot.string(
-                    out, "header", Snapshot.longText(Snapshot.read(PROGRESS_HEADER, screen)));
-            Snapshot.string(out, "stage", Snapshot.longText(Snapshot.read(PROGRESS_STAGE, screen)));
-            if (Snapshot.read(PROGRESS, screen) instanceof Integer progress)
+                    out, "header", Snapshot.longText(Access.PROGRESS_HEADER.get(screen)));
+            Snapshot.string(out, "stage", Snapshot.longText(Access.PROGRESS_STAGE.get(screen)));
+            if (Access.PROGRESS.get(screen) instanceof Integer progress)
                 out.addProperty("progress", progress);
         }
         if (screen instanceof AbstractSignEditScreen
-                && Snapshot.read(SIGN_MESSAGES, screen) instanceof String[] lines) {
+                && Access.SIGN_MESSAGES.get(screen) instanceof String[] lines) {
             JsonArray sign = new JsonArray();
             for (String line : lines) sign.add(line);
             out.add("signLines", sign);
@@ -106,7 +91,7 @@ final class ScreenView {
         JsonArray out = new JsonArray();
         Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         addWidgets(out, seen, screen.children());
-        if (Snapshot.read(RENDERABLES, screen) instanceof List<?> renderables)
+        if (Access.RENDERABLES.get(screen) instanceof List<?> renderables)
             addWidgets(out, seen, renderables);
         return out;
     }
@@ -198,17 +183,17 @@ final class ScreenView {
         JsonArray pages = new JsonArray();
         if (screen instanceof BookViewScreen) {
             out.addProperty("mode", "view");
-            if (Snapshot.read(BOOK_ACCESS, screen) instanceof BookViewScreen.BookAccess access) {
+            if (Access.BOOK_ACCESS.get(screen) instanceof BookViewScreen.BookAccess access) {
                 for (Component page : access.pages()) pages.add(Snapshot.longText(page));
             }
-            if (Snapshot.read(BOOK_PAGE, screen) instanceof Integer page)
+            if (Access.BOOK_PAGE.get(screen) instanceof Integer page)
                 out.addProperty("page", page + 1);
         } else if (screen instanceof BookEditScreen) {
             out.addProperty("mode", "edit");
-            if (Snapshot.read(EDIT_PAGES, screen) instanceof List<?> raw) {
+            if (Access.EDIT_PAGES.get(screen) instanceof List<?> raw) {
                 for (Object page : raw) pages.add(String.valueOf(page));
             }
-            if (Snapshot.read(EDIT_PAGE, screen) instanceof Integer page)
+            if (Access.EDIT_PAGE.get(screen) instanceof Integer page)
                 out.addProperty("page", page + 1);
         } else {
             return JsonNull.INSTANCE;

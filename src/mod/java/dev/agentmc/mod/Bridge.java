@@ -46,6 +46,8 @@ public final class Bridge {
         if (socket == null) {
             String location = System.getProperty("agent.socket");
             if (location == null) return;
+            // Fail before accepting commands rather than reporting moved members as null.
+            Access.require();
             socket = Path.of(location);
             Thread.ofPlatform().daemon().name("agent-minecraft-control").start(Bridge::listen);
         }

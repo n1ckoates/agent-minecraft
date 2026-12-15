@@ -31,8 +31,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.phys.Vec3;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -53,15 +51,6 @@ public final class Snapshot {
 
     /** Screen text, disconnect reasons, book pages and TAB header/footer. */
     private static final int MAX_LONG_TEXT = 4096;
-
-    // Vanilla has no getters for these. 26.4 ships unobfuscated, so the names hold at runtime.
-    // A missing field degrades that one value instead of breaking the snapshot.
-    private static final Field CHAT_MESSAGES = field(ChatComponent.class, "allMessages");
-    private static final Field TITLE = field(Hud.class, "title");
-    private static final Field SUBTITLE = field(Hud.class, "subtitle");
-    private static final Field TITLE_TIME = field(Hud.class, "titleTime");
-    private static final Field ACTION_BAR = field(Hud.class, "overlayMessageString");
-    private static final Field ACTION_BAR_TIME = field(Hud.class, "overlayMessageTime");
 
     private Snapshot() {}
 
@@ -273,16 +262,16 @@ public final class Snapshot {
     /** Title, subtitle and action bar while on screen, or null when none are. */
     private static JsonElement title(Hud hud) {
         JsonObject out = new JsonObject();
-        if (read(TITLE_TIME, hud) instanceof Integer time && time > 0) {
-            if (read(TITLE, hud) instanceof Component title) {
+        if (Access.TITLE_TIME.get(hud) instanceof Integer time && time > 0) {
+            if (Access.TITLE_TEXT.get(hud) instanceof Component title) {
                 out.addProperty("title", text(title));
-                if (read(SUBTITLE, hud) instanceof Component subtitle)
+                if (Access.SUBTITLE.get(hud) instanceof Component subtitle)
                     out.addProperty("subtitle", text(subtitle));
             }
         }
-        if (read(ACTION_BAR_TIME, hud) instanceof Integer time
+        if (Access.ACTION_BAR_TIME.get(hud) instanceof Integer time
                 && time > 0
-                && read(ACTION_BAR, hud) instanceof Component message) {
+                && Access.ACTION_BAR.get(hud) instanceof Component message) {
             out.addProperty("actionBar", text(message));
         }
         return out.isEmpty() ? JsonNull.INSTANCE : out;
@@ -291,7 +280,7 @@ public final class Snapshot {
     static JsonArray chat(ChatComponent chat) {
         JsonArray out = new JsonArray();
         // Vanilla keeps the newest message first.
-        if (chat == null || !(read(CHAT_MESSAGES, chat) instanceof List<?> messages)) return out;
+        if (chat == null || !(Access.CHAT_MESSAGES.get(chat) instanceof List<?> messages)) return out;
         for (int i = Math.min(messages.size(), MAX_CHAT) - 1; i >= 0; i--) {
             if (messages.get(i) instanceof GuiMessage message) out.add(text(message.content()));
         }
@@ -347,33 +336,5 @@ public final class Snapshot {
         Class<?> type = value.getClass();
         while (type.isAnonymousClass()) type = type.getSuperclass();
         return type.getSimpleName();
-    }
-
-    static Field field(Class<?> owner, String name) {
-        try {
-            Field field = owner.getDeclaredField(name);
-            field.setAccessible(true);
-            return field;
-        } catch (ReflectiveOperationException | RuntimeException missing) {
-            return null;
-        }
-    }
-
-    static Method method(Class<?> owner, String name, Class<?>... parameters) {
-        try {
-            Method method = owner.getDeclaredMethod(name, parameters);
-            method.setAccessible(true);
-            return method;
-        } catch (ReflectiveOperationException | RuntimeException missing) {
-            return null;
-        }
-    }
-
-    static Object read(Field field, Object owner) {
-        try {
-            return field == null || owner == null ? null : field.get(owner);
-        } catch (IllegalAccessException | IllegalArgumentException denied) {
-            return null;
-        }
     }
 }
