@@ -1,0 +1,74 @@
+# Releases with knope (https://knope.tech). See docs/releases.md.
+#
+# Each user-visible change adds a Markdown file to .changeset/ (run
+# `knope document-change`, or write one):
+#
+#   ---
+#   default: minor
+#   ---
+#
+#   # Short summary of the change
+#
+#   Optional details, in Markdown.
+#
+# `default` is the size of the change: patch (fixes), minor (features) or
+# major (breaking). Changing minecraft.version in package.json is always
+# major. Knope reads only these files; commit messages are ignored and no
+# changelog is generated from Git history.
+#
+# .github/workflows/ci.yml runs prepare-release on main while the current
+# version is released. Releases themselves are done by scripts/release.mjs,
+# not knope, because npm must be published before the GitHub release.
+
+[package]
+versioned_files = ["package.json"]
+changelog = "CHANGELOG.md"
+
+[changes]
+ignore_conventional_commits = true
+
+[[workflows]]
+name = "prepare-release"
+
+[[workflows.steps]]
+type = "Command"
+command = "git switch -c release"
+
+[[workflows.steps]]
+type = "PrepareRelease"
+
+# knope titles changelog sections "1.2.3 (date)", using the day this pull
+# request was last updated, which may not be the release day. Drop the date;
+# the GitHub release records when it was actually published.
+[[workflows.steps]]
+type = "Command"
+shell = true
+command = "sed -i -E 's/^(## [0-9]+\\.[0-9]+\\.[0-9]+) \\([0-9-]+\\)$/\\1/' CHANGELOG.md && git add CHANGELOG.md"
+
+[[workflows.steps]]
+type = "Command"
+command = "git commit -m \"chore: prepare release $version\""
+
+[[workflows.steps]]
+type = "Command"
+command = "git push --force --set-upstream origin release"
+
+[[workflows.steps]]
+type = "CreatePullRequest"
+base = "main"
+
+[workflows.steps.title]
+template = "Release agent-minecraft $version"
+
+[workflows.steps.body]
+template = "Merging this releases agent-minecraft $version: CI builds and tests the tagged commit, publishes the npm packages and then the GitHub release.\n\n$changelog"
+
+[[workflows]]
+name = "document-change"
+
+[[workflows.steps]]
+type = "CreateChangeFile"
+
+[github]
+owner = "n1ckoates"
+repo = "agent-minecraft"

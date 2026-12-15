@@ -1,0 +1,45 @@
+name: Set up build tools
+description: The JDK from package.json, Go from cli/go.mod, Node 24, Gradle and a Minecraft download cache.
+
+inputs:
+  path:
+    description: The checkout to build, relative to the workspace.
+    required: false
+    default: "."
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+
+    - name: Read the required JDK
+      id: java
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      run: echo "version=$(node -p 'require("./package.json").minecraft.java')" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: ${{ steps.java.outputs.version }}
+
+    # The module has no dependencies, so there's no go.sum to key a cache on.
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: ${{ inputs.path }}/cli/go.mod
+        cache: false
+
+    - uses: gradle/actions/setup-gradle@v6
+
+    # A disposable Minecraft installation for compiling the mod. The installer
+    # verifies every file, so a cache from earlier pins is safe to start from.
+    - name: Use a disposable Minecraft directory
+      shell: bash
+      run: echo "MINECRAFT_HOME=$RUNNER_TEMP/minecraft" >> "$GITHUB_ENV"
+    - uses: actions/cache@v6
+      with:
+        path: ${{ runner.temp }}/minecraft
+        key: minecraft-${{ runner.os }}-${{ hashFiles(format('{0}/package.json', inputs.path)) }}
+        restore-keys: minecraft-${{ runner.os }}-

@@ -1,0 +1,179 @@
+name: CI
+
+# Pull requests and every push to main are checked. With the repository
+# variable RELEASE_ENABLED set to true, pushes to main also release; see
+# docs/releases.md. The version in package.json decides what happens:
+#
+# - Its v<version> tag exists and its GitHub release is published: the
+#   "Release agent-minecraft" pull request is refreshed from .changeset/.
+# - Otherwise (that pull request was just merged, or an earlier attempt
+#   stopped): build and test, tag, stage the artifacts in a draft release,
+#   publish to npm, then publish the GitHub release. An existing tag is
+#   resumed at its own commit, with the artifacts staged the first time.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Pushes to main queue instead of cancelling, so a release always finishes
+# before the next run decides what to do.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency
+  queue: max
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - run: ./gradlew test installDist
+      - name: go vet
+        working-directory: cli
+        run: |
+          go vet ./...
+          GOOS=darwin go vet ./...
+      - run: node --test scripts/*.test.mjs
+      - name: Check change files
+        if: github.event_name != 'workflow_dispatch'
+        run: node scripts/release.mjs check-changeset "$BASE"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+
+  version:
+    name: Version
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      state: ${{ steps.state.outputs.state }}
+      version: ${{ steps.state.outputs.version }}
+      tag: ${{ steps.state.outputs.tag }}
+      sha: ${{ steps.state.outputs.sha }}
+      minecraft: ${{ steps.state.outputs.minecraft }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: state
+        run: node scripts/release.mjs state
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # Uses the built-in token, so GitHub won't run CI on the release PR. That's
+  # fine: merging it builds and tests the release commit. Needs "Allow GitHub
+  # Actions to create and approve pull requests" in Settings → Actions → General.
+  update-release-pr:
+    name: Update release PR
+    needs: [version, check]
+    if: needs.version.outputs.state == 'released'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # In case the last release stopped after publishing.
+      - run: node scripts/release.mjs cleanup
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - uses: knope-dev/action@v2.1.2
+        if: hashFiles('.changeset/*.md') != ''
+        with:
+          version: 0.23.2
+      - run: knope prepare-release --verbose
+        if: hashFiles('.changeset/*.md') != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # Builds the tagged commit when resuming, using this run's release script.
+  build:
+    name: Build and stage ${{ needs.version.outputs.tag }}
+    needs: [version, check]
+    if: needs.version.outputs.state == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          path: source
+      - uses: ./.github/actions/setup
+        with:
+          path: source
+      - run: ./gradlew test installDist
+        working-directory: source
+      - name: go vet
+        working-directory: source/cli
+        run: |
+          go vet ./...
+          GOOS=darwin go vet ./...
+      - run: node --test scripts/*.test.mjs
+        working-directory: source
+      - run: node scripts/package.mjs
+        working-directory: source
+      - name: Tag and stage
+        run: node scripts/release.mjs stage source "$SHA"
+        env:
+          SHA: ${{ needs.version.outputs.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # Trusted publishing: npm exchanges this job's OIDC token, so there's no npm
+  # secret. Each package's trusted publisher names this workflow and the npm
+  # environment. Rerun this job to resume after a timeout or transient failure.
+  publish:
+    name: Publish to npm
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    environment: npm
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Check npm supports trusted publishing
+        run: |
+          npm --version
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a==11&&(b>5||(b==5&&c>=1)))?0:1)' "$(npm --version)" ||
+            { echo "::error::Trusted publishing needs npm 11.5.1 or newer"; exit 1; }
+      - run: node scripts/release.mjs publish
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NPM_VISIBLE_TIMEOUT_MINUTES: 45
+
+  github-release:
+    name: Publish GitHub release
+    needs: [version, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node scripts/release.mjs finalize
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
