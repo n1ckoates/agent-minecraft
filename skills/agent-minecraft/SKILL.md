@@ -1,11 +1,11 @@
 ---
 name: agent-minecraft
-description: Launch and control real Minecraft Java Edition 26.4 clients for manual development checks. Use for playtesting a local server or Paper plugin, inspecting per-player visibility, checking a server resource pack or shader, verifying a multiplayer flow, capturing screenshots or video, or reproducing timed input sequences.
+description: Launch and control real Minecraft Java Edition clients for manual development checks. Use for playtesting a local server or Paper plugin, inspecting per-player visibility, checking a server resource pack or shader, verifying a multiplayer flow, capturing screenshots or video, or reproducing timed input sequences.
 ---
 
 # Agent Minecraft
 
-Use the installed `agent-minecraft` command from the project being tested. Run `agent-minecraft --help` for the full command set. If missing, try `~/Developer/agent-minecraft/agent-minecraft` or resolve the skill's symlink and go up two directories to the checkout. See its README for setup. Building needs Go 1.24+. The game needs JDK 25 and a graphical desktop. Clients render with their windows hidden by default. Add `--headed` at launch when the user wants to watch. The `--foreground` flag controls process lifetime independently. Snapshots report `windowHidden` and `windowFocused`.
+Use the installed `agent-minecraft` command from the project being tested. Check `agent-minecraft --version` against the project’s Minecraft version. Run `agent-minecraft --help` for the full command set. If missing, try `~/Developer/agent-minecraft/agent-minecraft` or resolve the skill's symlink and go up two directories to the checkout. See its README for setup. Building needs Go 1.24+. The game needs the JDK in `minecraft.properties` and a graphical desktop. Clients render with their windows hidden by default. Add `--headed` at launch when the user wants to watch. The `--foreground` flag controls process lifetime independently. Snapshots report `windowHidden` and `windowFocused`.
 
 ## Prepare
 
@@ -72,3 +72,5 @@ agent-minecraft --session scout record stop
 ## Finish
 
 Always run `record stop` if you started recording, even when a batch fails. Run `agent-minecraft --session scout close` for every client you launched, even after failures. Collect foreground command exits. Stop only the disposable server you started. Keep game data, screenshots and logs local unless sharing is authorized.
+
+If the target release differs, check the consuming project’s requirements before updating the tool. Follow the tool’s README for release upgrades and manual smoke checks.

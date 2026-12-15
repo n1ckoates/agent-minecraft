@@ -76,4 +76,13 @@ tasks.register<Sync>("installDist") {
     from(binary) { into("bin"); filePermissions { unix("755") } }
 }
 
+tasks.register<Exec>("smokeTest") {
+    group = "verification"
+    description = "Manually exercise a hidden client. Add -Pserver=127.0.0.1:PORT for multiplayer checks."
+    dependsOn("installDist")
+    workingDir("cli")
+    commandLine("go", "run", "./smoke")
+    providers.gradleProperty("server").orNull?.let { args("--server", it) }
+}
+
 apply(from = "gradle/update-minecraft.gradle.kts")

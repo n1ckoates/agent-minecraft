@@ -2,14 +2,15 @@
 
 Control real Minecraft Java Edition clients from a terminal. Inspect the player's view of a multiplayer game, exercise interactions, and save the game's rendered frames. Designed for agents running manual checks during development.
 
-Each session runs the official **26.4** client with Fabric Loader **0.20.1** and a small client-only control mod. The server belongs to the project under test. No server plugin is required.
+Each session runs the official Minecraft client with Fabric Loader and a small client-only control mod. The server belongs to the project under test. No server plugin is required.
 
 ## Setup
 
-Tested on Apple Silicon macOS with Go 1.24 or newer, JDK 25 and a graphical desktop. Use a licensed copy of Minecraft and follow the applicable game terms. The initial build downloads about 600 MB of game files into this checkout. Gradle caches its own dependencies separately.
+Tested on Apple Silicon macOS with Go 1.24 or newer, the JDK specified in [minecraft.properties](minecraft.properties) and a graphical desktop. Use a licensed copy of Minecraft and follow the applicable game terms. The initial build downloads about 600 MB of game files into this checkout. Gradle caches its own dependencies separately.
 
 ```sh
 ./gradlew test installDist
+./agent-minecraft --version
 ./agent-minecraft --help
 ```
 
@@ -30,6 +31,24 @@ ln -s "$skill" .claude/skills/agent-minecraft
 ```
 
 Open a new agent session and ask it to use the agent-minecraft skill. The links follow changes in this checkout. After changing the Go CLI or Java mod, rerun `./gradlew test installDist` and relaunch clients.
+
+## Updating Minecraft
+
+This checkout targets one stable release at a time. `agent-minecraft --version` reports the tool version and its pinned requirements. Ordinary builds and launches use those pins. Run the updater separately when moving to the latest stable release.
+
+```sh
+./gradlew updateMinecraft
+git diff -- minecraft.properties
+# Switch to the listed JDK if it changed.
+./gradlew test installDist
+./gradlew smokeTest
+```
+
+The updater checks Mojang's release metadata and a compatible stable Fabric Loader before changing the file. Rebuild and relaunch clients after a change. Startup checks the private Minecraft members used by snapshots before opening the control socket. If a member moved, the error identifies each affected feature and the client log.
+
+The manual smoke test opens a hidden client, checks the title screen, events, diagnostics, screenshots and video, then closes it. It needs a graphical session and FFmpeg with libx264. Reports and captures go in `build/smoke/<session>/`.
+
+For multiplayer checks, start a disposable offline-mode server bound to loopback separately. Run `./gradlew smokeTest -Pserver=127.0.0.1:25587` with its port. Use a spawn with room to move and a nearby entity. The client accepts server packs, sends `/list` to elicit chat, checks TAB, movement, inventory and targeting, records in-world footage and reconnects. An item in the inventory and a server pack give the most coverage. Review warnings and skipped checks in `report.json`. Neither smoke path runs during `test` or `build`.
 
 ## First session
 
