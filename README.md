@@ -6,7 +6,7 @@ World and item views are approximations. Post effects run through the release cl
 
 ## Setup
 
-Tested on Apple Silicon macOS with the JDK specified in [minecraft.properties](minecraft.properties). Use a licensed copy of Minecraft and follow the applicable game terms. First use downloads about 120 MB of verified client libraries and code into `.runtime/`. Gradle caches its dependencies separately. The GPU commands need a graphical desktop and a supported Vulkan or OpenGL device.
+Tested on Apple Silicon macOS with the JDK specified in [minecraft.properties](minecraft.properties). Use a licensed copy of Minecraft and follow the applicable game terms. An empty Minecraft installation needs about 120 MB of client code and libraries. Gradle caches its dependencies separately. The GPU commands need a graphical desktop and a supported Vulkan or OpenGL device.
 
 ```sh
 ./gradlew test installDist
@@ -30,6 +30,14 @@ mkdir -p .agents/skills .claude/skills
 ln -s "$skill" .agents/skills/mcpreview
 ln -s "$skill" .claude/skills/mcpreview
 ```
+
+## Shared Minecraft files
+
+The installer uses the Minecraft Launcher's directory by default. On macOS this is `~/Library/Application Support/minecraft`, on Linux `~/.minecraft`. Set `MINECRAFT_HOME` to an absolute directory to use a custom installation or a disposable test cache. Use the same directory for both tools. On Windows the default is `%APPDATA%\.minecraft`.
+
+The installer checks each file against the pinned release. It reuses `versions/<id>/<id>.jar`, `versions/<id>/<id>.json` and Maven paths under `libraries/`. There is no need for the launcher's external asset index, Fabric or a game session. The CLI requests a fresh install check when the cache selection changes or a classpath file is missing or newer than the build. Use `./gradlew installDist` to explicitly recheck all hashes.
+
+Missing files are copied from matching old checkout downloads when available, otherwise downloaded. Each file is verified before publication. Concurrent installs can share a directory on a filesystem supporting hard links. An existing file is never replaced. A different revision of the version JSON is left in place and the pinned copy goes under `.runtime/metadata/`. For other conflicts the installer reports the path. Use a separate `MINECRAFT_HOME` if you want to keep a modified installation. No launcher accounts, profiles, worlds or settings are needed.
 
 ## Updating Minecraft
 

@@ -14,10 +14,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.channels.FileChannel;
-import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.LinkOption;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.time.Duration;
@@ -42,7 +42,7 @@ public final class RuntimeFiles {
     private static final int ATTEMPTS = 4;
     private static final Duration TRANSFER_TIMEOUT = Duration.ofMinutes(5);
 
-    record Item(Path path, String url, String sha1, long size) {
+    record Item(Path path, String url, String sha1, long size, Path legacy) {
         Item {
             if (!url.startsWith("https://"))
                 throw new IllegalArgumentException("Refusing non-HTTPS URL " + url);
@@ -53,12 +53,12 @@ public final class RuntimeFiles {
     }
 
     public static void main(String[] args) throws Exception {
-        Path cache = Path.of(args[0]);
-        cache = cache.toAbsolutePath().normalize();
-        Files.createDirectories(cache);
+        Path local = Path.of(args[0]).toAbsolutePath().normalize();
+        Path cache = minecraftHome();
+        Files.createDirectories(local);
         try (var channel =
                         FileChannel.open(
-                                cache.resolve(".lock"),
+                                local.resolve(".lock"),
                                 StandardOpenOption.CREATE,
                                 StandardOpenOption.WRITE);
                 var lock = channel.lock();
@@ -71,22 +71,52 @@ public final class RuntimeFiles {
             try (var stream = Files.newInputStream(Path.of(args[1]))) {
                 pins.load(stream);
             }
-            List<Item> installed = install(cache, http, pins);
+            List<Item> installed = install(cache, local, http, pins);
             String classpath = installed.stream().map(i -> i.path().toString())
                     .collect(Collectors.joining(File.pathSeparator));
             Path output = Path.of(args[2]);
             Files.createDirectories(output.getParent());
             Files.writeString(output, classpath);
+            Files.writeString(output.resolveSibling("minecraft-home.txt"), System.getenv().getOrDefault("MINECRAFT_HOME", ""));
         }
     }
 
-    private static List<Item> install(Path cache, HttpClient http, Properties pins) throws Exception {
+    static Path minecraftHome() {
+        String override = System.getenv("MINECRAFT_HOME");
+        Path home = Path.of(System.getProperty("user.home"));
+        Path base = override != null && !override.isEmpty() ? Path.of(override) :
+                switch (os(System.getProperty("os.name"))) {
+                    case "osx" -> home.resolve("Library/Application Support/minecraft");
+                    case "windows" -> Path.of(System.getenv("APPDATA"), ".minecraft");
+                    default -> home.resolve(".minecraft");
+                };
+        if (!base.isAbsolute() || base.toString().contains(File.pathSeparator))
+            throw new IllegalArgumentException("MINECRAFT_HOME must be an absolute path without " + File.pathSeparator);
+        return base.normalize();
+    }
+
+    static Path libraryPath(Path cache, String relative) throws IOException {
+        Path libraries = cache.resolve("libraries");
+        Path file = libraries.resolve(relative).normalize();
+        if (Path.of(relative).isAbsolute() || !file.startsWith(libraries) || file.equals(libraries))
+            throw new IOException("Invalid library path " + relative);
+        return file;
+    }
+
+    private static List<Item> install(Path cache, Path local, HttpClient http, Properties pins) throws Exception {
         String id = pins.getProperty("minecraft.version");
         String hash = pins.getProperty("minecraft.sha1");
         if (id == null || !id.matches("[0-9]+([.][0-9]+)+")) throw new IOException("Invalid minecraft.version");
         String url = "https://piston-meta.mojang.com/v1/packages/" + hash + "/" + id + ".json";
-        var manifest = new Item(cache.resolve(id + ".json"), url, hash, -1);
-        fetch(http, manifest);
+        Path dir = cache.resolve("versions").resolve(id);
+        var manifest = new Item(dir.resolve(id + ".json"), url, hash, -1, local.resolve(id + ".json"));
+        try {
+            fetch(http, manifest);
+        } catch (FileAlreadyExistsException conflict) {
+            // The launcher may have a different revision of the same release metadata.
+            manifest = new Item(local.resolve("metadata").resolve(hash + ".json"), url, hash, -1, manifest.legacy());
+            fetch(http, manifest);
+        }
         var version = readJson(manifest.path());
         if (!id.equals(version.get("id").getAsString())
                 || !pins.getProperty("java.version").equals(version.getAsJsonObject("javaVersion").get("majorVersion").getAsString()))
@@ -96,7 +126,7 @@ public final class RuntimeFiles {
         var wanted = new ArrayList<Item>();
         wanted.add(
                 item(
-                        cache.resolve("client.jar"),
+                        dir.resolve(id + ".jar"), local.resolve("client.jar"),
                         version.getAsJsonObject("downloads").getAsJsonObject("client")));
         for (JsonElement element : version.getAsJsonArray("libraries")) {
             JsonObject library = element.getAsJsonObject();
@@ -104,8 +134,8 @@ public final class RuntimeFiles {
             if (!allowed(library.getAsJsonArray("rules"), os, arch) || !nativeMatches(name, arch))
                 continue;
             JsonObject artifact = library.getAsJsonObject("downloads").getAsJsonObject("artifact");
-            String file = Path.of(artifact.get("path").getAsString()).getFileName().toString();
-            wanted.add(item(cache.resolve("libraries").resolve(file), artifact));
+            Path file = libraryPath(cache, artifact.get("path").getAsString());
+            wanted.add(item(file, local.resolve("libraries").resolve(file.getFileName()), artifact));
         }
         if (wanted.stream().map(Item::path).distinct().count() != wanted.size())
             throw new IOException("Duplicate runtime artifact filenames in " + id);
@@ -156,12 +186,12 @@ public final class RuntimeFiles {
         };
     }
 
-    private static Item item(Path path, JsonObject download) {
+    private static Item item(Path path, Path legacy, JsonObject download) {
         return new Item(
                 path,
                 download.get("url").getAsString(),
                 download.get("sha1").getAsString(),
-                download.get("size").getAsLong());
+                download.get("size").getAsLong(), legacy);
     }
 
     private static JsonObject readJson(Path path) throws IOException {
@@ -192,32 +222,55 @@ public final class RuntimeFiles {
         }
     }
 
-    private static void fetch(HttpClient http, Item item) throws Exception {
-        if (Files.isRegularFile(item.path()) && matches(item.path(), item)) return;
+    static void verify(Item item) throws Exception {
+        if (!Files.isRegularFile(item.path()) || !matches(item.path(), item)) {
+            throw new FileAlreadyExistsException(item.path().toString(), null,
+                    "File differs from the pinned release. Left untouched. Set MINECRAFT_HOME to use another directory.");
+        }
+    }
+
+    // Link a verified sibling into place. Even an atomic rename can overwrite a
+    // file created by another tool or launcher since the initial lookup.
+    static void publish(Path part, Item item) throws Exception {
+        try {
+            Files.createLink(item.path(), part);
+        } catch (FileAlreadyExistsException raced) {
+            verify(item);
+        }
+    }
+
+    static void fetch(HttpClient http, Item item) throws Exception {
+        if (Files.exists(item.path(), LinkOption.NOFOLLOW_LINKS)) {
+            verify(item);
+            return;
+        }
         Files.createDirectories(item.path().getParent());
-        // The install lock makes a fixed name safe, and reusing it leaves no litter after a crash.
-        Path part = item.path().resolveSibling(item.path().getFileName() + ".part");
-        for (int attempt = 1; ; attempt++) {
-            try {
-                download(http, item, part);
-                if (!matches(part, item))
-                    throw new IOException("Hash or size mismatch for " + item.url());
-                try {
-                    Files.move(
-                            part,
-                            item.path(),
-                            StandardCopyOption.ATOMIC_MOVE,
-                            StandardCopyOption.REPLACE_EXISTING);
-                } catch (AtomicMoveNotSupportedException e) {
-                    Files.move(part, item.path(), StandardCopyOption.REPLACE_EXISTING);
+        Path part = Files.createTempFile(item.path().getParent(), ".mcpreview-", ".part");
+        try {
+            if (item.legacy() != null && Files.isRegularFile(item.legacy())) {
+                try (var in = Files.newInputStream(item.legacy());
+                     var out = Files.newOutputStream(part)) {
+                    in.transferTo(out);
                 }
-                return;
-            } catch (IOException e) {
-                Files.deleteIfExists(part);
-                if (attempt == ATTEMPTS)
-                    throw new IOException("Could not download " + item.url(), e);
-                Thread.sleep(500L << attempt);
+                if (matches(part, item)) {
+                    publish(part, item);
+                    return;
+                }
             }
+            for (int attempt = 1; ; attempt++) {
+                try {
+                    download(http, item, part);
+                    if (!matches(part, item)) throw new IOException("Hash or size mismatch for " + item.url());
+                    break;
+                } catch (IOException e) {
+                    if (attempt == ATTEMPTS)
+                        throw new IOException("Could not download " + item.url(), e);
+                    Thread.sleep(500L << attempt);
+                }
+            }
+            publish(part, item);
+        } finally {
+            Files.deleteIfExists(part);
         }
     }
 

@@ -31,6 +31,7 @@ public final class Main {
               check --pack DIR_OR_ZIP [--backend vulkan|opengl]
                     Validate models, textures, items, blockstates, sounds, animations and post effects.
 
+            Set MINECRAFT_HOME to override the launcher cache directory (absolute path).
             Add --pack DIR_OR_ZIP to layer a resource pack over vanilla. IDs default to minecraft:.
             Use --effects ID[,ID...] on world or block for depth-aware post effects.
             For effects, use --ticks 10 or e.g. --ticks 0,3,8,15 for a contact sheet,
@@ -38,11 +39,18 @@ public final class Main {
             Outputs PNGs and a JSON result. Camera coordinates are eye positions unless --feet is set.
             """
                     + Inspection.HELP;
-    static final Path CLIENT =
-            Path.of(System.getProperty("preview.root", "."))
-                    .toAbsolutePath()
-                    .normalize()
-                    .resolve(".runtime/client.jar");
+    // Read vanilla resources from the same JAR that supplies the game classes.
+    static final Path CLIENT = clientJar();
+
+    private static Path clientJar() {
+        var code = net.minecraft.SharedConstants.class.getProtectionDomain().getCodeSource();
+        try {
+            return Path.of(code.getLocation().toURI());
+        } catch (java.net.URISyntaxException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
     private final List<String> positional = new ArrayList<>();
     private final Map<String, String> options = new LinkedHashMap<>();
     private final JsonObject result = new JsonObject();

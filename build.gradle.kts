@@ -30,8 +30,8 @@ val game = files(runtimeFiles.map {
 })
 sourceSets.main { compileClasspath += game }
 sourceSets.test {
-    compileClasspath += game
-    runtimeClasspath += game
+    compileClasspath += game + setup.output
+    runtimeClasspath += game + setup.output
 }
 tasks.compileJava {
     dependsOn(runtimeFiles)
