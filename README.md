@@ -219,3 +219,7 @@ Server events and rendering advance independently. A pack may equip an item afte
 - Session files and logs live in `~/.agent-minecraft/.sessions/NAME/` by default. Check `client.log` on startup or connection failures. If the socket path is too long, choose a shorter `AGENT_MINECRAFT_HOME`.
 - `./gradlew test` runs unit tests without launching Minecraft. `./gradlew installDist` also compiles the mod against the downloaded game. Live checks are manual and need a display. Keep project-specific scenarios in their own repositories.
 - This tool targets a local desktop. Windows hosts, authenticated multiplayer, singleplayer creation, navigation and a public SDK are outside this release.
+
+## License
+
+[MIT](LICENSE) covers the tool. Minecraft and its dependencies remain subject to their own terms and are downloaded separately.
