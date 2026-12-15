@@ -47,8 +47,19 @@ final class WorldRendererScene {
     private int blockCount;
     private int[] blocks = new int[5 << 12];  // x, y, z, state, light
 
+    private List<WorldEntityBaker.Prop> props = List.of();
+
     static WorldRendererScene load(Baked baked, Path tsv, WorldView view) throws IOException {
+        return load(baked, tsv, view, List.of());
+    }
+
+    /** @param props entity models from {@link WorldEntityBaker}, drawn in place but left out of the light flood */
+    static WorldRendererScene load(Baked baked, Path tsv, WorldView view, List<WorldEntityBaker.Prop> props)
+            throws IOException {
         WorldRendererScene s = new WorldRendererScene();
+        // Like blocks, entities beyond --distance are left out, so a read shared by several views stays per view.
+        s.props = props.stream().filter(p -> Math.hypot(p.x() + .5 - view.x(), p.z() + .5 - view.z()) <= view.distance() + 1
+                && Math.abs(p.y() + .5 - view.y()) <= view.distance() + 1).toList();
         s.flatten(baked);
         s.read(baked, tsv, view);
         s.placeModels();
@@ -158,7 +169,16 @@ final class WorldRendererScene {
                 hiX = Math.max(hiX, x); hiY = Math.max(hiY, y); hiZ = Math.max(hiZ, z);
             }
         }
-        if (blockCount == 0) throw new IOException("no blocks within --distance of the camera; check the eye coordinates");
+        if (blockCount == 0 && props.isEmpty())
+            throw new IOException("no blocks within --distance of the camera; check the eye coordinates");
+        for (WorldEntityBaker.Prop p : props) {  // the box grows to hold every cell an entity model reaches
+            int m = p.model();
+            if (modelStart[m] == modelStart[m + 1]) continue;
+            loX = Math.min(loX, low(p.x(), bounds[m * 6])); hiX = Math.max(hiX, high(p.x(), bounds[m * 6 + 3]));
+            loY = Math.min(loY, low(p.y(), bounds[m * 6 + 1])); hiY = Math.max(hiY, high(p.y(), bounds[m * 6 + 4]));
+            loZ = Math.min(loZ, low(p.z(), bounds[m * 6 + 2])); hiZ = Math.max(hiZ, high(p.z(), bounds[m * 6 + 5]));
+        }
+        if (loX > hiX) throw new IOException("nothing to draw within --distance of the camera");
         ox = loX - 3; oy = loY - 3; oz = loZ - 3;
         long wide = (long) hiX - ox + 4, high = (long) hiY - oy + 4, deep = (long) hiZ - oz + 4;
         if (Math.max(wide, Math.max(high, deep)) > 1 << 20 || ((wide + 15) >> 4) * ((high + 15) >> 4) * ((deep + 15) >> 4) > MAX_SECTIONS)
@@ -220,6 +240,7 @@ final class WorldRendererScene {
                 place(above >= 0 && stateFluid[above] == s.fluid() ? s.full() : s.open(), x, y, z, fill);
             }
         }
+        for (WorldEntityBaker.Prop p : props) place(p.model(), p.x() - ox, p.y() - oy, p.z() - oz, fill);
     }
 
     private void place(int m, int x, int y, int z, boolean fill) {

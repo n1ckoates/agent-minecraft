@@ -16,6 +16,11 @@ public final class Main {
               world INPUT OUT.png X Y Z YAW PITCH [--feet] [--size 800x500] [--time night|day]
                     [--fov 70] [--brightness 0.5] [--fullbright] [--samples 3] [--distance N]
                     INPUT is a TSV, structure .nbt, Sponge .schem, world or dimension directory, region directory or .mca.
+              world INPUT --views VIEWS.json --out DIR [--contact-sheet] [world options and --effects]
+                    VIEWS.json is a JSON array of {"name": "hall", "position": [X, Y, Z], "yaw": 180, "pitch": -6}.
+                    A record may also set feet, size ("WxH"), fov, samples, time, brightness, fullbright,
+                    distance, effects (null for none) and ticks. Writes DIR/NAME.png per view, plus
+                    DIR/contact-sheet.png with --contact-sheet. Reads and bakes the input once for nearby views.
               block STATE OUT.png [--yaw 150] [--pitch 25] [--size 512x512] [--samples 3]
               item ID OUT.png [--view turntable|firstperson|thirdperson|gui|head]
                     [--yaw DEGREES] [--pitch DEGREES] [--cooldown 0..1] [--flag] [--size WxH]
@@ -23,13 +28,15 @@ public final class Main {
               texture ID_OR_FILE.png OUT.png [--scale 1..128] [--frame N]
               effect ID[,ID...] IMAGE.png OUT.png [--depth METERS] [--switch IMAGE.png --at TICK]
               check --pack DIR_OR_ZIP [--backend vulkan|opengl]
+                    Validate models, textures, items, blockstates, sounds, animations and post effects.
 
             Add --pack DIR_OR_ZIP to layer a resource pack over vanilla. IDs default to minecraft:.
             Use --effects ID[,ID...] on world or block for depth-aware post effects.
             For effects, use --ticks 10 or e.g. --ticks 0,3,8,15 for a contact sheet,
             --start 100 for the initial game tick and --backend vulkan (default) or opengl.
             Outputs PNGs and a JSON result. Camera coordinates are eye positions unless --feet is set.
-            """;
+            """
+                    + Inspection.HELP;
     static final Path CLIENT =
             Path.of(System.getProperty("preview.root", "."))
                     .toAbsolutePath()
@@ -38,7 +45,7 @@ public final class Main {
     private final List<String> positional = new ArrayList<>();
     private final Map<String, String> options = new LinkedHashMap<>();
     private final JsonObject result = new JsonObject();
-    private static final Set<String> FLAGS = Set.of("fullbright", "feet", "flag");
+    private static final Set<String> FLAGS = Set.of("fullbright", "feet", "flag", "contact-sheet");
 
     public static void main(String[] args) {
         if (args.length == 0
@@ -49,7 +56,14 @@ public final class Main {
             return;
         }
         try {
-            System.out.println(new Main().run(args));
+            JsonObject result = new Main().run(args);
+            System.out.println(result);
+            if (result.has("failed") && result.get("failed").getAsInt() > 0) {
+                JsonObject error = new JsonObject();
+                error.addProperty("error", result.get("failed").getAsInt() + " views failed");
+                System.err.println(error);
+                System.exit(1);
+            }
         } catch (Exception e) {
             if (Boolean.getBoolean("preview.debug")) e.printStackTrace();
             JsonObject error = new JsonObject();
@@ -60,6 +74,7 @@ public final class Main {
     }
 
     private JsonObject run(String[] args) throws Exception {
+        if (args[0].equals("inspect") || args[0].equals("slice")) return Inspection.run(args);
         for (int i = 0; i < args.length; i++) {
             String arg = args[i];
             if (!arg.startsWith("--")) {
@@ -95,6 +110,8 @@ public final class Main {
                                 scratch, CLIENT, pack, backend, "check", 0, 0, List.of(), 0, -1));
                 return result;
             }
+            if (command.equals("world") && options.containsKey("views"))
+                return batch(assets, pack, scratch);
             if (!List.of("world", "block", "texture", "model", "item", "effect").contains(command))
                 throw new IllegalArgumentException(HELP);
             require(command.equals("world") ? 7 : command.equals("effect") ? 3 : 2);
@@ -132,9 +149,12 @@ public final class Main {
                     states = List.of(state);
                 } else states = Blocks.read(path(source), input, camera);
                 result.addProperty("states", states.size());
+                WorldRenderer.check(camera);
+                var scene =
+                        WorldEntityBaker.load(assets, block ? null : path(source), states, camera);
+                result.addProperty("props", scene.props().size());
                 WorldRenderer.render(
-                        Baker.bake(assets, states),
-                        input,
+                        WorldRendererScene.load(scene.baked(), input, camera, scene.props()),
                         camera,
                         picture,
                         chain == null ? null : scratch.resolve("input"));
@@ -244,8 +264,54 @@ public final class Main {
         return times;
     }
 
+    /** Renders every view in a --views file. */
+    private JsonObject batch(Assets assets, Path pack, Path scratch) throws Exception {
+        require(1);
+        Path source = path(positional.getFirst());
+        if (!Files.exists(source)) throw new IOException("Missing input: " + source);
+        Path views = path(options.remove("views"));
+        String out = options.remove("out");
+        if (out == null) throw new IllegalArgumentException("world --views needs --out DIR");
+        boolean sheet = options.remove("contact-sheet") != null;
+        boolean feet = options.remove("feet") != null;
+        boolean save = source.toString().endsWith(".mca") || Files.isDirectory(source);
+        WorldView settings = settings(false, save);
+        String chain = WorldBatch.chain(options.remove("effects"));
+        boolean timing =
+                options.containsKey("ticks")
+                        || options.containsKey("start")
+                        || options.containsKey("backend");
+        List<Integer> ticks = ticks(options.remove("ticks"));
+        int start = integer("start", 100, 0, 10000000);
+        String backend = backend();
+        noExtra();
+        var shots =
+                WorldBatch.parse(
+                        Files.readString(views),
+                        new WorldBatch.Defaults(settings, feet, chain, ticks));
+        boolean effects = shots.stream().anyMatch(s -> s.effects() != null);
+        if (timing && !effects)
+            throw new IllegalArgumentException("--ticks, --start and --backend need effects");
+        var report =
+                WorldBatch.render(
+                        source,
+                        shots,
+                        path(out),
+                        sheet,
+                        pack,
+                        scratch,
+                        assets,
+                        states -> Baker.bake(assets, states),
+                        (folder, ids, w, h, times) ->
+                                Effects.run(
+                                        folder, CLIENT, pack, backend, ids, w, h, times, start,
+                                        -1));
+        if (effects) result.addProperty("backend", backend);
+        for (var entry : report.entrySet()) result.add(entry.getKey(), entry.getValue());
+        return result;
+    }
+
     private WorldView view(boolean block) {
-        int[] size = size(block ? "512x512" : "800x500");
         double x, y, z, yaw, pitch;
         if (block) {
             yaw = number("yaw", 150, -3600, 3600);
@@ -263,13 +329,32 @@ public final class Main {
             if (Math.abs(pitch) > 90)
                 throw new IllegalArgumentException("Pitch must be between -90 and 90");
         }
-        boolean save = commandIsRegion();
+        WorldView s = settings(block, commandIsRegion());
         return new WorldView(
                 x,
                 y,
                 z,
                 yaw,
                 pitch,
+                s.width(),
+                s.height(),
+                s.fov(),
+                s.samples(),
+                s.night(),
+                s.brightness(),
+                s.fullbright(),
+                s.distance());
+    }
+
+    /** Size, lighting, sampling and distance options, with the eye at the origin. */
+    private WorldView settings(boolean block, boolean save) {
+        int[] size = size(block ? "512x512" : "800x500");
+        return new WorldView(
+                0,
+                0,
+                0,
+                0,
+                0,
                 size[0],
                 size[1],
                 number("fov", block ? 33 : 70, 1, 170),

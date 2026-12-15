@@ -33,7 +33,20 @@ public final class WorldRenderer {
     public static void render(Baked baked, Path tsv, WorldView view, Path output, Path sceneBase) throws Exception {
         check(view);
         long began = System.nanoTime();
-        WorldRendererScene scene = WorldRendererScene.load(baked, tsv, view);
+        render(WorldRendererScene.load(baked, tsv, view), view, output, sceneBase, began);
+    }
+
+    /**
+     * Draws another view of a loaded scene. The scene holds the blocks within {@code view.distance()} of the eye
+     * it was loaded for, so a different eye or distance needs its own scene to match a single render.
+     */
+    static void render(WorldRendererScene scene, WorldView view, Path output, Path sceneBase) throws Exception {
+        check(view);
+        render(scene, view, output, sceneBase, System.nanoTime());
+    }
+
+    private static void render(WorldRendererScene scene, WorldView view, Path output, Path sceneBase, long began)
+            throws Exception {
         int w = view.width(), h = view.height();
         // Rows are drawn straight into the image's own buffer, which is stored blue, green, red.
         BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_3BYTE_BGR);
@@ -48,7 +61,7 @@ public final class WorldRenderer {
         System.err.printf("preview: rendered in %.1fs%n", (System.nanoTime() - began) / 1e9);
     }
 
-    private static void check(WorldView v) {
+    static void check(WorldView v) {
         boolean finite = Double.isFinite(v.x()) && Double.isFinite(v.y()) && Double.isFinite(v.z())
                 && Double.isFinite(v.yaw()) && Double.isFinite(v.pitch());
         if (!finite || v.width() < 1 || v.height() < 1 || (long) v.width() * v.height() * 3 > Integer.MAX_VALUE - 8

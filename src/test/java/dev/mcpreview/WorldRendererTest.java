@@ -43,7 +43,7 @@ class WorldRendererTest {
     }
 
     /** Red stone, a white lamp and half-transparent blue glass. */
-    private static Baked baked() {
+    static Baked baked() {
         Map<String, Baked.State> states = new LinkedHashMap<>();
         states.put("stone", state(0, true, 0, false, 0));
         states.put("lamp", state(1, true, 15, false, 1));
@@ -56,7 +56,7 @@ class WorldRendererTest {
         return new WorldView(x, y, z, 0, 0, 32, 20, 70, 1, night, 1, fullbright, distance);
     }
 
-    private static List<String> box(int x0, int y0, int z0, int x1, int y1, int z1, String state) {
+    static List<String> box(int x0, int y0, int z0, int x1, int y1, int z1, String state) {
         List<String> lines = new ArrayList<>();
         for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++)
             lines.add(x + "\t" + y + "\t" + z + "\t" + state + "\t0");

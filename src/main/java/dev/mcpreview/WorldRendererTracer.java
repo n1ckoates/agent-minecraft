@@ -162,9 +162,10 @@ final class WorldRendererTracer {
         final int[] qi = s.quadI;
         int f = quad * QF, i = quad * QI, rx = s.refs[r + 1], ry = s.refs[r + 2], rz = s.refs[r + 3];
         float shade = qf[f + SHADE];
-        if (qi[i + AO] < 0) {  // the client lights code-drawn blocks once, however far they reach
-            int c = s.sample(rx, ry, rz);
-            lightmap(c & 15, c >> 4 & 15, shade);
+        if (qi[i + AO] < 0) {  // the client lights code-drawn blocks and entities once, however far they reach
+            boolean fixed = qi[i + AO] == -2;  // a display's brightness override, held as block | sky << 4
+            int c = fixed ? qi[i + GLOW] : s.sample(rx, ry, rz);
+            lightmap(Math.max(c & 15, fixed ? 0 : qi[i + GLOW]), c >> 4 & 15, shade);
             return;
         }
         int x = floor(px - qf[f + N] * 1e-3f), y = floor(py - qf[f + N + 1] * 1e-3f), z = floor(pz - qf[f + N + 2] * 1e-3f);
