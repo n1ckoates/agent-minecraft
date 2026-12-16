@@ -1,0 +1,5 @@
+.next/
+.vercel/
+next-env.d.ts
+*.tsbuildinfo
+.env*

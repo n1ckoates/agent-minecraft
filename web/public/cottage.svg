@@ -1,0 +1,529 @@
+<svg role="img" aria-label="Cottage and a spruce tree on a 12 by 9 block grid."
+     xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 516" width="620" height="516"
+     fill="none" stroke="#2347a0" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <pattern id="hatch" width="3.2" height="3.2" patternUnits="userSpaceOnUse">
+      <rect width="3.2" height="3.2" fill="#faf9f2" stroke="none"/>
+      <path d="M0 3.2 3.2 0M-1 1 1 -1M2.2 4.2 4.2 2.2" stroke-width=".8"/>
+    </pattern>
+    <pattern id="shadow" width="3.2" height="3.2" patternUnits="userSpaceOnUse">
+      <rect width="3.2" height="3.2" fill="#faf9f2" stroke="none"/>
+      <path d="M0 0 3.2 3.2M-1 2.2 1 4.2M2.2 -1 4.2 1" stroke-width="1.12"/>
+    </pattern>
+    <pattern id="dots" width="3.9" height="3.9" patternUnits="userSpaceOnUse">
+      <rect width="3.9" height="3.9" fill="#faf9f2" stroke="none"/>
+      <circle cx="1.95" cy="1.95" r=".49" fill="#2347a0" stroke="none"/>
+    </pattern>
+    <g id="face0" transform="matrix(1.625 0.625 0 1.875 -26 -10)"><rect width="16" height="16" fill="#2347a0" stroke-width="1"/><path fill="#faf9f2" d="M1 1h14v14H1z"/><path d="M8 1v14M1 8h14"/></g>
+    <g id="face1" transform="matrix(1.625 0.625 -1.21875 0.8125 -6.5 -23)"><rect width="16" height="16" fill="#faf9f2" stroke-width="0.28"/></g>
+    <g id="face2" transform="matrix(1.625 0.625 0 1.875 -26 -10)"><rect width="16" height="16" fill="url(#dots)" stroke-width="1"/></g>
+    <g id="face3" transform="matrix(1.21875 -0.8125 0 1.875 0 0)"><rect width="16" height="16" fill="url(#hatch)" stroke-width="1"/></g>
+    <g id="face4" transform="matrix(1.625 0.625 -1.21875 0.8125 -6.5 -23)"><rect width="16" height="16" fill="url(#dots)" stroke-width="1"/></g>
+    <g id="face5" transform="matrix(1.625 0.625 0 1.875 -26 -10)"><rect width="16" height="16" fill="#faf9f2" stroke-width="1"/></g>
+    <g id="face6" transform="matrix(1.625 0.625 -1.21875 0.8125 -6.5 -23)"><rect width="16" height="16" fill="#faf9f2" stroke-width="1"/></g>
+    <g id="face7" transform="matrix(1.625 0.625 0 1.875 -26 -10)"><rect width="16" height="16" fill="#faf9f2" stroke-width="0.25"/><path d="M0 0H16M0 8H16M0 16H16" stroke-width=".78"/></g>
+    <g id="face8" transform="matrix(1.21875 -0.8125 0 1.875 0 0)"><rect width="16" height="16" fill="url(#dots)" stroke-width="1"/><path d="M0 0H16M0 8H16M0 16H16" stroke-width=".78"/></g>
+    <g id="face9" transform="matrix(1.625 0.625 0 1.875 -26 -10)"><rect width="16" height="16" fill="url(#hatch)" stroke-width="1"/></g>
+    <g id="face10" transform="matrix(1.21875 -0.8125 0 1.875 0 0)"><rect width="16" height="16" fill="url(#hatch)" stroke-width="0.4"/></g>
+    <g id="face11" transform="matrix(1.21875 -0.8125 0 1.875 0 0)"><rect width="16" height="16" fill="url(#shadow)" stroke-width="1"/></g>
+    <g id="face12" transform="matrix(1.625 0.625 0 1.875 -26 -10)"><rect width="16" height="16" fill="#2347a0" stroke-width="1"/><path fill="#faf9f2" d="M1 1h14v14H1z"/><path d="M8 1v14" stroke-width="1.5"/><path d="M3 6l2-3M10 9l3-5" stroke-width=".6"/></g>
+    <g id="face13" transform="matrix(1.21875 -0.8125 0 1.875 0 0)"><rect width="16" height="16" fill="#2347a0" stroke-width="1"/><path fill="#faf9f2" d="M1 1h14v14H1z"/><path d="M8 1v14" stroke-width="1.5"/><path d="M3 6l2-3M10 9l3-5" stroke-width=".6"/></g>
+    <g id="face14" transform="matrix(1.625 0.625 0 1.875 -26 -10)"><rect width="16" height="16" fill="url(#dots)" stroke-width="1"/><path d="M0 8H16M5 0v8m6 0v8" stroke-width=".7"/></g>
+    <g id="face15" transform="matrix(1.21875 -0.8125 0 1.875 0 0)"><rect width="16" height="16" fill="url(#hatch)" stroke-width="1"/><path d="M0 8H16M5 0v8m6 0v8" stroke-width=".7"/></g>
+    <g id="face16" transform="matrix(1.625 0.625 -1.21875 0.8125 -6.5 -23)"><rect width="16" height="16" fill="#faf9f2" stroke-width="1"/><path d="M3 3H13V13H3Z" fill="#2347a0"/></g>
+    <g id="face17" transform="matrix(1.625 0.625 0 1.875 -26 -10)"><rect width="16" height="16" fill="url(#hatch)" stroke-width="1"/><path fill="#faf9f2" d="M2 2h12v12H2z"/><path d="M8 2v12M2 8h12"/></g>
+    <g id="face18" transform="matrix(1.625 0.625 0 1.875 -26 -10)"><rect width="16" height="16" fill="url(#hatch)" stroke-width="1"/><path fill="#faf9f2" d="M2 1h12v13H2z"/><path d="M6 1v13M10 1v13" stroke-width=".65"/><path fill="#2347a0" d="M11 2h2v2h-2z"/></g>
+    <g id="eave">
+      <g transform="translate(0,0)"><rect transform="matrix(1.625 0.625 -1.21875 0.8125 -6.5 -23)" width="16" height="16" fill="url(#dots)" stroke-width="1.15"/></g>
+      <rect transform="matrix(1.21875 -0.8125 0 1.875 0 0)" x="0" y="0" width="16" height="8" fill="url(#hatch)" stroke-width=".6"/>
+      <g transform="translate(0,0)"><rect transform="matrix(1.625 0.625 0 1.875 -26 -10)" y="0" width="16" height="8" fill="#faf9f2" stroke-width="1"/></g>
+    </g>
+    <g id="course">
+      <g transform="translate(0,15)"><rect transform="matrix(1.625 0.625 -1.21875 0.8125 -6.5 -23)" width="16" height="16" fill="url(#dots)" stroke-width="1.15"/></g>
+      <rect transform="matrix(1.21875 -0.8125 0 1.875 0 0)" x="0" y="8" width="16" height="8" fill="url(#hatch)" stroke-width=".6"/>
+      <g transform="translate(0,0)"><rect transform="matrix(1.625 0.625 0 1.875 -26 -10)" y="8" width="16" height="8" fill="#faf9f2" stroke-width="1"/></g>
+    </g>
+    <g id="sill">
+      <g transform="translate(0,0)"><rect transform="matrix(1.625 0.625 -1.21875 0.8125 -6.5 -23)" width="16" height="16" fill="#faf9f2" stroke-width="1.15"/></g>
+      <rect transform="matrix(1.21875 -0.8125 0 1.875 0 0)" x="0" y="0" width="16" height="3" fill="url(#hatch)" stroke-width=".6"/>
+      <g transform="translate(0,0)"><rect transform="matrix(1.625 0.625 0 1.875 -26 -10)" y="0" width="16" height="3" fill="#faf9f2" stroke-width="1"/></g>
+    </g>
+    <g id="tread">
+      <g transform="translate(0,15)"><rect transform="matrix(1.625 0.625 -1.21875 0.8125 -6.5 -23)" width="16" height="16" fill="#faf9f2" stroke-width="1.15"/></g>
+      <rect transform="matrix(1.21875 -0.8125 0 1.875 0 0)" x="0" y="8" width="16" height="8" fill="url(#hatch)" stroke-width=".6"/>
+      <g transform="translate(0,0)"><rect transform="matrix(1.625 0.625 0 1.875 -26 -10)" y="8" width="16" height="8" fill="#faf9f2" stroke-width="1"/></g>
+    </g>
+    <g id="riser">
+      <g transform="translate(0,0)"><rect transform="matrix(1.625 0.625 -1.21875 0.8125 -6.5 -23)" width="16" height="8" fill="#faf9f2" stroke-width="1.15"/></g>
+      <rect transform="matrix(1.21875 -0.8125 0 1.875 0 0)" x="8" y="0" width="8" height="8" fill="url(#hatch)" stroke-width=".6"/>
+      <g transform="translate(9.75,-6.5)"><rect transform="matrix(1.625 0.625 0 1.875 -26 -10)" y="0" width="16" height="8" fill="#faf9f2" stroke-width="1"/></g>
+    </g>
+    <rect id="ground-front" transform="matrix(1.625 0.625 0 1.875 -26 -10)" width="16" height="9" fill="url(#dots)" stroke-width="1"/>
+    <rect id="ground-side" transform="matrix(1.21875 -0.8125 0 1.875 0 0)" width="16" height="9" fill="url(#hatch)" stroke-width="1"/>
+  </defs>
+  <g stroke-width="1.1">
+  <path d="M272.2,197.2L34.30000000000001,355.79999999999995" stroke-dasharray="9 5 1 5" opacity=".58"/>
+  <path d="M584.2,317.2L346.3,475.79999999999995" stroke-dasharray="9 5 1 5" opacity=".58"/>
+  <path d="M199.4,202L594.5999999999999,354" stroke-dasharray="9 5 1 5" opacity=".58"/>
+  <path d="M23.900000000000006,319L419.0999999999999,471" stroke-dasharray="9 5 1 5" opacity=".58"/>
+  <path d="M36.25,371.375L348.25,491.375" />
+  <path d="M36.25,377.975L36.25,364.775" />
+  <path d="M62.25,384.375L62.25,378.375" />
+  <path d="M88.25,394.375L88.25,388.375" />
+  <path d="M114.25,404.375L114.25,398.375" />
+  <path d="M140.25,414.375L140.25,408.375" />
+  <path d="M166.25,424.375L166.25,418.375" />
+  <path d="M192.25,434.375L192.25,428.375" />
+  <path d="M218.25,444.375L218.25,438.375" />
+  <path d="M244.25,454.375L244.25,448.375" />
+  <path d="M270.25,464.375L270.25,458.375" />
+  <path d="M296.25,474.375L296.25,468.375" />
+  <path d="M322.25,484.375L322.25,478.375" />
+  <path d="M348.25,497.975L348.25,484.775" />
+  <text transform="translate(192.25,461.975) rotate(21.04)" fill="#2347a0" stroke="none" text-anchor="middle" font-family="Menlo,monospace" font-size="14">12 blocks</text>
+  <path d="M592,369.875L416.5,486.875" />
+  <path d="M592,376.475L592,363.275" />
+  <path d="M572.5,385.875L572.5,379.875" />
+  <path d="M553,398.875L553,392.875" />
+  <path d="M533.5,411.875L533.5,405.875" />
+  <path d="M514,424.875L514,418.875" />
+  <path d="M494.5,437.875L494.5,431.875" />
+  <path d="M475,450.875L475,444.875" />
+  <path d="M455.5,463.875L455.5,457.875" />
+  <path d="M436,476.875L436,470.875" />
+  <path d="M416.5,493.475L416.5,480.275" />
+  <text transform="translate(504.25,458.975) rotate(-33.69)" fill="#2347a0" stroke="none" text-anchor="middle" font-family="Menlo,monospace" font-size="14">9 blocks</text>
+  <path d="M65.5,381.5L65.5,111.50000000000003" stroke-dasharray="6 6" opacity=".7"/>
+    <path d="M65.5,111.50000000000003m-5 0h10m-5-5v10"/>
+  <path d="M553,384.5L553,114.50000000000003" stroke-dasharray="6 6" opacity=".7"/>
+    <path d="M553,114.50000000000003m-5 0h10m-5-5v10"/>
+  <path d="M377.5,501.5L377.5,231.50000000000003" stroke-dasharray="6 6" opacity=".7"/>
+    <path d="M377.5,231.50000000000003m-5 0h10m-5-5v10"/>
+  </g>
+  <use href="#face1" x="247.5" y="241"/>
+  <use href="#face1" x="228" y="254"/>
+  <use href="#face1" x="273.5" y="251"/>
+  <use href="#face1" x="208.5" y="267"/>
+  <use href="#face1" x="254" y="264"/>
+  <use href="#face1" x="299.5" y="261"/>
+  <use href="#face1" x="189" y="280"/>
+  <use href="#face1" x="234.5" y="277"/>
+  <use href="#face1" x="325.5" y="271"/>
+  <use href="#face1" x="169.5" y="293"/>
+  <use href="#face1" x="215" y="290"/>
+  <use href="#face1" x="351.5" y="281"/>
+  <use href="#face1" x="150" y="306"/>
+  <use href="#face1" x="195.5" y="303"/>
+  <use href="#face1" x="377.5" y="291"/>
+  <use href="#face1" x="176" y="316"/>
+  <use href="#face1" x="403.5" y="301"/>
+  <use href="#face6" x="286.5" y="267"/>
+  <use href="#face12" x="306" y="224"/>
+  <use href="#face13" x="260.5" y="227"/>
+  <use href="#eave" x="254" y="144"/>
+  <use href="#face1" x="111" y="332"/>
+  <use href="#face1" x="156.5" y="329"/>
+  <use href="#face1" x="429.5" y="311"/>
+  <use href="#face6" x="312.5" y="277"/>
+  <use href="#face6" x="267" y="280"/>
+  <use href="#face7" x="332" y="234"/>
+  <use href="#face8" x="241" y="240"/>
+  <use href="#face12" x="306" y="194"/>
+  <use href="#face13" x="260.5" y="197"/>
+  <use href="#face6" x="280" y="154"/>
+  <use href="#eave" x="234.5" y="157"/>
+  <use href="#face2" x="130.5" y="289"/>
+  <use href="#face3" x="130.5" y="289"/>
+  <use href="#face4" x="130.5" y="289"/>
+  <path d="M172.75,304.5m-3 0-3-7m6 7v-11m3 11 4-7"/>
+  <use href="#ground-front" x="91.5" y="345"/>
+  <use href="#face1" x="91.5" y="345"/>
+  <use href="#face1" x="182.5" y="339"/>
+  <use href="#face1" x="455.5" y="321"/>
+  <use href="#face6" x="338.5" y="287"/>
+  <use href="#face6" x="293" y="290"/>
+  <use href="#face6" x="247.5" y="293"/>
+  <use href="#face9" x="202" y="296"/>
+  <use href="#face7" x="358" y="244"/>
+  <use href="#face13" x="221.5" y="253"/>
+  <use href="#face7" x="332" y="204"/>
+  <use href="#face8" x="241" y="210"/>
+  <use href="#face7" x="306" y="164"/>
+  <use href="#face8" x="260.5" y="167"/>
+  <use href="#face6" x="260.5" y="167"/>
+  <use href="#course" x="280" y="124"/>
+  <use href="#eave" x="215" y="170"/>
+  <path d="M107.75,320.5m-3 0-3-7m6 7v-11m3 11 4-7"/>
+  <use href="#ground-front" x="117.5" y="355"/>
+  <use href="#face1" x="117.5" y="355"/>
+  <use href="#face1" x="163" y="352"/>
+  <use href="#face1" x="208.5" y="349"/>
+  <use href="#face1" x="481.5" y="331"/>
+  <use href="#face6" x="364.5" y="297"/>
+  <use href="#face6" x="319" y="300"/>
+  <use href="#face6" x="273.5" y="303"/>
+  <use href="#face7" x="228" y="306"/>
+  <use href="#face7" x="384" y="254"/>
+  <use href="#face9" x="202" y="266"/>
+  <use href="#face7" x="358" y="214"/>
+  <use href="#face13" x="221.5" y="223"/>
+  <use href="#face7" x="332" y="174"/>
+  <use href="#face8" x="241" y="180"/>
+  <use href="#face6" x="241" y="180"/>
+  <use href="#face4" x="306" y="134"/>
+  <use href="#course" x="260.5" y="137"/>
+  <use href="#eave" x="195.5" y="183"/>
+  <use href="#face2" x="137" y="312"/>
+  <use href="#face3" x="137" y="312"/>
+  <use href="#face4" x="137" y="312"/>
+  <path fill="#faf9f2" d="M82.5625,303.875L89.0625,306.375 89.0625,336.375 82.5625,333.875Z"/>
+  <path fill="url(#hatch)" d="M89.0625,306.375L93.9375,303.125 93.9375,333.125 89.0625,336.375Z"/>
+  <path fill="#faf9f2" d="M82.5625,303.875L89.0625,306.375 93.9375,303.125 87.4375,300.625Z"/>
+  <path fill="#faf9f2" d="M90.28125,318.6875L100.03125,322.4375 100.03125,328.0625 90.28125,324.3125Z"/>
+  <path fill="url(#hatch)" d="M100.03125,322.4375L102.46875,320.8125 102.46875,326.4375 100.03125,328.0625Z"/>
+  <path fill="#faf9f2" d="M90.28125,318.6875L100.03125,322.4375 102.46875,320.8125 92.71875,317.0625Z"/>
+  <path fill="#faf9f2" d="M90.28125,307.4375L100.03125,311.1875 100.03125,316.8125 90.28125,313.0625Z"/>
+  <path fill="url(#hatch)" d="M100.03125,311.1875L102.46875,309.5625 102.46875,315.1875 100.03125,316.8125Z"/>
+  <path fill="#faf9f2" d="M90.28125,307.4375L100.03125,311.1875 102.46875,309.5625 92.71875,305.8125Z"/>
+  <use href="#ground-front" x="143.5" y="365"/>
+  <use href="#face1" x="143.5" y="365"/>
+  <use href="#face1" x="189" y="362"/>
+  <use href="#face1" x="234.5" y="359"/>
+  <use href="#face1" x="462" y="344"/>
+  <use href="#face1" x="507.5" y="341"/>
+  <use href="#face3" x="436" y="304"/>
+  <use href="#face6" x="345" y="310"/>
+  <use href="#face6" x="299.5" y="313"/>
+  <use href="#face7" x="254" y="316"/>
+  <use href="#face12" x="228" y="276"/>
+  <use href="#face7" x="384" y="224"/>
+  <use href="#face9" x="202" y="236"/>
+  <use href="#face7" x="358" y="184"/>
+  <use href="#face8" x="221.5" y="193"/>
+  <use href="#face6" x="221.5" y="193"/>
+  <use href="#course" x="306" y="104"/>
+  <use href="#face7" x="332" y="144"/>
+  <use href="#face10" x="286.5" y="147"/>
+  <use href="#face4" x="286.5" y="147"/>
+  <use href="#course" x="241" y="150"/>
+  <use href="#eave" x="176" y="196"/>
+  <use href="#sill" x="208.5" y="319"/>
+  <path d="M159.75,340.5m-3 0-3-7m6 7v-11m3 11 4-7"/>
+  <path fill="#faf9f2" d="M100.03125,322.4375L109.78125,326.1875 109.78125,331.8125 100.03125,328.0625Z"/>
+  <path fill="url(#hatch)" d="M109.78125,326.1875L112.21875,324.5625 112.21875,330.1875 109.78125,331.8125Z"/>
+  <path fill="#faf9f2" d="M100.03125,322.4375L109.78125,326.1875 112.21875,324.5625 102.46875,320.8125Z"/>
+  <path fill="#faf9f2" d="M100.03125,311.1875L109.78125,314.9375 109.78125,320.5625 100.03125,316.8125Z"/>
+  <path fill="url(#hatch)" d="M109.78125,314.9375L112.21875,313.3125 112.21875,318.9375 109.78125,320.5625Z"/>
+  <path fill="#faf9f2" d="M100.03125,311.1875L109.78125,314.9375 112.21875,313.3125 102.46875,309.5625Z"/>
+  <path fill="#faf9f2" d="M108.5625,313.875L115.0625,316.375 115.0625,346.375 108.5625,343.875Z"/>
+  <path fill="url(#hatch)" d="M115.0625,316.375L119.9375,313.125 119.9375,343.125 115.0625,346.375Z"/>
+  <path fill="#faf9f2" d="M108.5625,313.875L115.0625,316.375 119.9375,313.125 113.4375,310.625Z"/>
+  <path fill="#faf9f2" d="M116.28125,328.6875L126.03125,332.4375 126.03125,338.0625 116.28125,334.3125Z"/>
+  <path fill="url(#hatch)" d="M126.03125,332.4375L128.46875,330.8125 128.46875,336.4375 126.03125,338.0625Z"/>
+  <path fill="#faf9f2" d="M116.28125,328.6875L126.03125,332.4375 128.46875,330.8125 118.71875,327.0625Z"/>
+  <path fill="#faf9f2" d="M116.28125,317.4375L126.03125,321.1875 126.03125,326.8125 116.28125,323.0625Z"/>
+  <path fill="url(#hatch)" d="M126.03125,321.1875L128.46875,319.5625 128.46875,325.1875 126.03125,326.8125Z"/>
+  <path fill="#faf9f2" d="M116.28125,317.4375L126.03125,321.1875 128.46875,319.5625 118.71875,315.8125Z"/>
+  <use href="#ground-front" x="169.5" y="375"/>
+  <use href="#face1" x="169.5" y="375"/>
+  <use href="#face1" x="215" y="372"/>
+  <use href="#face4" x="260.5" y="369"/>
+  <use href="#face1" x="442.5" y="357"/>
+  <use href="#face1" x="488" y="354"/>
+  <use href="#ground-side" x="533.5" y="351"/>
+  <use href="#face1" x="533.5" y="351"/>
+  <use href="#face8" x="416.5" y="317"/>
+  <use href="#face6" x="371" y="320"/>
+  <use href="#face6" x="325.5" y="323"/>
+  <use href="#face7" x="280" y="326"/>
+  <use href="#face6" x="280" y="326"/>
+  <use href="#face7" x="254" y="286"/>
+  <use href="#face8" x="254" y="286"/>
+  <use href="#face12" x="228" y="246"/>
+  <use href="#face7" x="384" y="194"/>
+  <use href="#face9" x="202" y="206"/>
+  <use href="#face6" x="202" y="206"/>
+  <use href="#face4" x="332" y="114"/>
+  <use href="#face12" x="358" y="154"/>
+  <use href="#course" x="286.5" y="117"/>
+  <use href="#face10" x="267" y="160"/>
+  <use href="#face4" x="267" y="160"/>
+  <use href="#course" x="221.5" y="163"/>
+  <use href="#eave" x="156.5" y="209"/>
+  <use href="#face14" x="390.5" y="277"/>
+  <use href="#tread" x="234.5" y="329"/>
+  <use href="#riser" x="234.5" y="329"/>
+  <path d="M185.75,350.5m-3 0-3-7m6 7v-11m3 11 4-7"/>
+  <path fill="#faf9f2" d="M126.03125,332.4375L135.78125,336.1875 135.78125,341.8125 126.03125,338.0625Z"/>
+  <path fill="url(#hatch)" d="M135.78125,336.1875L138.21875,334.5625 138.21875,340.1875 135.78125,341.8125Z"/>
+  <path fill="#faf9f2" d="M126.03125,332.4375L135.78125,336.1875 138.21875,334.5625 128.46875,330.8125Z"/>
+  <path fill="#faf9f2" d="M126.03125,321.1875L135.78125,324.9375 135.78125,330.5625 126.03125,326.8125Z"/>
+  <path fill="url(#hatch)" d="M135.78125,324.9375L138.21875,323.3125 138.21875,328.9375 135.78125,330.5625Z"/>
+  <path fill="#faf9f2" d="M126.03125,321.1875L135.78125,324.9375 138.21875,323.3125 128.46875,319.5625Z"/>
+  <path fill="#faf9f2" d="M134.5625,323.875L141.0625,326.375 141.0625,356.375 134.5625,353.875Z"/>
+  <path fill="url(#hatch)" d="M141.0625,326.375L145.9375,323.125 145.9375,353.125 141.0625,356.375Z"/>
+  <path fill="#faf9f2" d="M134.5625,323.875L141.0625,326.375 145.9375,323.125 139.4375,320.625Z"/>
+  <use href="#ground-front" x="195.5" y="385"/>
+  <use href="#face1" x="195.5" y="385"/>
+  <use href="#face4" x="241" y="382"/>
+  <use href="#face1" x="286.5" y="379"/>
+  <use href="#face1" x="423" y="370"/>
+  <use href="#ground-side" x="514" y="364"/>
+  <use href="#face1" x="514" y="364"/>
+  <use href="#face8" x="397" y="330"/>
+  <use href="#face6" x="351.5" y="333"/>
+  <use href="#face7" x="306" y="336"/>
+  <use href="#face18" x="280" y="296"/>
+  <use href="#face3" x="436" y="244"/>
+  <use href="#face7" x="254" y="256"/>
+  <use href="#face8" x="254" y="256"/>
+  <use href="#face7" x="228" y="216"/>
+  <use href="#course" x="332" y="84"/>
+  <use href="#face7" x="358" y="124"/>
+  <use href="#face7" x="384" y="164"/>
+  <use href="#face10" x="312.5" y="127"/>
+  <use href="#face4" x="312.5" y="127"/>
+  <use href="#course" x="267" y="130"/>
+  <use href="#face10" x="247.5" y="173"/>
+  <use href="#face4" x="247.5" y="173"/>
+  <use href="#course" x="202" y="176"/>
+  <use href="#face14" x="390.5" y="247"/>
+  <use href="#tread" x="260.5" y="339"/>
+  <use href="#riser" x="260.5" y="339"/>
+  <use href="#face6" x="462" y="284"/>
+  <path d="M166.25,363.5m-3 0-3-7m6 7v-11m3 11 4-7"/>
+  <path d="M211.75,360.5m-3 0-3-7m6 7v-11m3 11 4-7"/>
+  <use href="#ground-front" x="221.5" y="395"/>
+  <use href="#face4" x="221.5" y="395"/>
+  <use href="#face1" x="267" y="392"/>
+  <use href="#face1" x="312.5" y="389"/>
+  <use href="#face1" x="403.5" y="383"/>
+  <use href="#face1" x="449" y="380"/>
+  <use href="#ground-side" x="494.5" y="377"/>
+  <use href="#face1" x="494.5" y="377"/>
+  <use href="#face8" x="377.5" y="343"/>
+  <use href="#face7" x="332" y="346"/>
+  <use href="#face7" x="306" y="306"/>
+  <use href="#face17" x="280" y="266"/>
+  <use href="#face3" x="436" y="214"/>
+  <use href="#face6" x="436" y="214"/>
+  <use href="#face7" x="254" y="226"/>
+  <use href="#face10" x="358" y="94"/>
+  <use href="#face4" x="358" y="94"/>
+  <use href="#face10" x="384" y="134"/>
+  <use href="#face4" x="384" y="134"/>
+  <use href="#face10" x="410" y="174"/>
+  <use href="#face4" x="410" y="174"/>
+  <use href="#course" x="312.5" y="97"/>
+  <use href="#face10" x="293" y="140"/>
+  <use href="#face4" x="293" y="140"/>
+  <use href="#course" x="247.5" y="143"/>
+  <use href="#face9" x="228" y="186"/>
+  <use href="#face4" x="228" y="186"/>
+  <use href="#course" x="182.5" y="189"/>
+  <use href="#face14" x="390.5" y="217"/>
+  <use href="#tread" x="286.5" y="349"/>
+  <use href="#riser" x="286.5" y="349"/>
+  <use href="#face9" x="468.5" y="337"/>
+  <use href="#face3" x="468.5" y="337"/>
+  <use href="#ground-front" x="247.5" y="405"/>
+  <use href="#face1" x="247.5" y="405"/>
+  <use href="#face1" x="293" y="402"/>
+  <use href="#face1" x="384" y="396"/>
+  <use href="#face1" x="429.5" y="393"/>
+  <use href="#ground-side" x="475" y="390"/>
+  <use href="#face1" x="475" y="390"/>
+  <use href="#face3" x="358" y="356"/>
+  <use href="#face13" x="377.5" y="313"/>
+  <use href="#face12" x="332" y="316"/>
+  <use href="#face8" x="397" y="270"/>
+  <use href="#face7" x="306" y="276"/>
+  <use href="#face8" x="416.5" y="227"/>
+  <use href="#face6" x="416.5" y="227"/>
+  <use href="#face7" x="280" y="236"/>
+  <use href="#course" x="358" y="64"/>
+  <use href="#course" x="384" y="104"/>
+  <use href="#course" x="410" y="144"/>
+  <use href="#course" x="436" y="184"/>
+  <use href="#eave" x="462" y="224"/>
+  <use href="#face10" x="338.5" y="107"/>
+  <use href="#face4" x="338.5" y="107"/>
+  <use href="#face4" x="364.5" y="147"/>
+  <use href="#course" x="293" y="110"/>
+  <use href="#face10" x="273.5" y="153"/>
+  <use href="#face4" x="273.5" y="153"/>
+  <use href="#course" x="228" y="156"/>
+  <use href="#face7" x="254" y="196"/>
+  <use href="#face15" x="390.5" y="187"/>
+  <use href="#sill" x="312.5" y="359"/>
+  <use href="#face2" x="423" y="310"/>
+  <use href="#face6" x="423" y="310"/>
+  <use href="#face11" x="514" y="304"/>
+  <use href="#face6" x="514" y="304"/>
+  <use href="#face2" x="442.5" y="267"/>
+  <use href="#face6" x="442.5" y="267"/>
+  <use href="#face11" x="488" y="264"/>
+  <use href="#face6" x="488" y="264"/>
+  <use href="#ground-front" x="273.5" y="415"/>
+  <use href="#face1" x="273.5" y="415"/>
+  <use href="#face1" x="319" y="412"/>
+  <use href="#face1" x="364.5" y="409"/>
+  <use href="#ground-side" x="455.5" y="403"/>
+  <use href="#face1" x="455.5" y="403"/>
+  <use href="#face9" x="358" y="326"/>
+  <use href="#face3" x="358" y="326"/>
+  <use href="#face13" x="377.5" y="283"/>
+  <use href="#face12" x="332" y="286"/>
+  <use href="#face8" x="397" y="240"/>
+  <use href="#face6" x="397" y="240"/>
+  <use href="#face7" x="306" y="246"/>
+  <use href="#course" x="338.5" y="77"/>
+  <use href="#course" x="364.5" y="117"/>
+  <use href="#course" x="416.5" y="197"/>
+  <use href="#eave" x="442.5" y="237"/>
+  <use href="#face10" x="319" y="120"/>
+  <use href="#face4" x="319" y="120"/>
+  <use href="#face10" x="345" y="160"/>
+  <use href="#face4" x="345" y="160"/>
+  <use href="#face10" x="371" y="200"/>
+  <use href="#face4" x="371" y="200"/>
+  <use href="#course" x="273.5" y="123"/>
+  <use href="#face9" x="254" y="166"/>
+  <use href="#face4" x="254" y="166"/>
+  <use href="#face0" x="280" y="206"/>
+  <use href="#course" x="208.5" y="169"/>
+  <use href="#face14" x="390.5" y="157"/>
+  <use href="#face15" x="390.5" y="157"/>
+  <use href="#face2" x="449" y="320"/>
+  <use href="#face11" x="494.5" y="317"/>
+  <use href="#face2" x="338.5" y="369"/>
+  <use href="#face3" x="338.5" y="369"/>
+  <use href="#face4" x="338.5" y="369"/>
+  <path d="M244.25,393.5m-3 0-3-7m6 7v-11m3 11 4-7"/>
+  <use href="#ground-front" x="299.5" y="425"/>
+  <use href="#face1" x="299.5" y="425"/>
+  <use href="#face1" x="345" y="422"/>
+  <use href="#face1" x="390.5" y="419"/>
+  <use href="#ground-side" x="436" y="416"/>
+  <use href="#face1" x="436" y="416"/>
+  <use href="#face9" x="358" y="296"/>
+  <use href="#face3" x="358" y="296"/>
+  <use href="#face8" x="377.5" y="253"/>
+  <use href="#face6" x="377.5" y="253"/>
+  <use href="#face7" x="332" y="256"/>
+  <use href="#course" x="319" y="90"/>
+  <use href="#course" x="345" y="130"/>
+  <use href="#course" x="371" y="170"/>
+  <use href="#course" x="397" y="210"/>
+  <use href="#eave" x="423" y="250"/>
+  <use href="#face10" x="299.5" y="133"/>
+  <use href="#face4" x="299.5" y="133"/>
+  <use href="#face10" x="325.5" y="173"/>
+  <use href="#face4" x="325.5" y="173"/>
+  <use href="#face10" x="351.5" y="213"/>
+  <use href="#face4" x="351.5" y="213"/>
+  <use href="#course" x="254" y="136"/>
+  <use href="#face7" x="280" y="176"/>
+  <use href="#face7" x="306" y="216"/>
+  <use href="#face14" x="390.5" y="127"/>
+  <use href="#face15" x="390.5" y="127"/>
+  <use href="#face2" x="475" y="330"/>
+  <use href="#face11" x="475" y="330"/>
+  <use href="#face6" x="475" y="330"/>
+  <use href="#face2" x="449" y="290"/>
+  <use href="#face11" x="449" y="290"/>
+  <use href="#face2" x="494.5" y="287"/>
+  <use href="#face11" x="494.5" y="287"/>
+  <use href="#face2" x="410" y="376"/>
+  <use href="#face3" x="410" y="376"/>
+  <use href="#face4" x="410" y="376"/>
+  <path d="M452.25,391.5m-3 0-3-7m6 7v-11m3 11 4-7"/>
+  <path fill="#faf9f2" d="M264.5625,373.875L271.0625,376.375 271.0625,406.375 264.5625,403.875Z"/>
+  <path fill="url(#hatch)" d="M271.0625,376.375L275.9375,373.125 275.9375,403.125 271.0625,406.375Z"/>
+  <path fill="#faf9f2" d="M264.5625,373.875L271.0625,376.375 275.9375,373.125 269.4375,370.625Z"/>
+  <path fill="#faf9f2" d="M272.28125,388.6875L282.03125,392.4375 282.03125,398.0625 272.28125,394.3125Z"/>
+  <path fill="url(#hatch)" d="M282.03125,392.4375L284.46875,390.8125 284.46875,396.4375 282.03125,398.0625Z"/>
+  <path fill="#faf9f2" d="M272.28125,388.6875L282.03125,392.4375 284.46875,390.8125 274.71875,387.0625Z"/>
+  <path fill="#faf9f2" d="M272.28125,377.4375L282.03125,381.1875 282.03125,386.8125 272.28125,383.0625Z"/>
+  <path fill="url(#hatch)" d="M282.03125,381.1875L284.46875,379.5625 284.46875,385.1875 282.03125,386.8125Z"/>
+  <path fill="#faf9f2" d="M272.28125,377.4375L282.03125,381.1875 284.46875,379.5625 274.71875,375.8125Z"/>
+  <use href="#ground-front" x="325.5" y="435"/>
+  <use href="#face1" x="325.5" y="435"/>
+  <use href="#face1" x="371" y="432"/>
+  <use href="#ground-side" x="416.5" y="429"/>
+  <use href="#face1" x="416.5" y="429"/>
+  <use href="#face9" x="358" y="266"/>
+  <use href="#face3" x="358" y="266"/>
+  <use href="#face6" x="358" y="266"/>
+  <use href="#course" x="299.5" y="103"/>
+  <use href="#course" x="325.5" y="143"/>
+  <use href="#course" x="351.5" y="183"/>
+  <use href="#course" x="377.5" y="223"/>
+  <use href="#eave" x="403.5" y="263"/>
+  <use href="#face9" x="280" y="146"/>
+  <use href="#face10" x="280" y="146"/>
+  <use href="#face4" x="280" y="146"/>
+  <use href="#face9" x="306" y="186"/>
+  <use href="#face10" x="306" y="186"/>
+  <use href="#face4" x="306" y="186"/>
+  <use href="#face9" x="332" y="226"/>
+  <use href="#face10" x="332" y="226"/>
+  <use href="#face4" x="332" y="226"/>
+  <use href="#course" x="234.5" y="149"/>
+  <use href="#face14" x="390.5" y="97"/>
+  <use href="#face15" x="390.5" y="97"/>
+  <use href="#face16" x="390.5" y="97"/>
+  <use href="#face2" x="449" y="260"/>
+  <use href="#face11" x="449" y="260"/>
+  <use href="#face6" x="449" y="260"/>
+  <use href="#face2" x="494.5" y="257"/>
+  <use href="#face11" x="494.5" y="257"/>
+  <use href="#face6" x="494.5" y="257"/>
+  <use href="#face2" x="468.5" y="217"/>
+  <use href="#face11" x="468.5" y="217"/>
+  <use href="#face6" x="468.5" y="217"/>
+  <path d="M387.25,407.5m-3 0-3-7m6 7v-11m3 11 4-7"/>
+  <path fill="#faf9f2" d="M282.03125,392.4375L291.78125,396.1875 291.78125,401.8125 282.03125,398.0625Z"/>
+  <path fill="url(#hatch)" d="M291.78125,396.1875L294.21875,394.5625 294.21875,400.1875 291.78125,401.8125Z"/>
+  <path fill="#faf9f2" d="M282.03125,392.4375L291.78125,396.1875 294.21875,394.5625 284.46875,390.8125Z"/>
+  <path fill="#faf9f2" d="M282.03125,381.1875L291.78125,384.9375 291.78125,390.5625 282.03125,386.8125Z"/>
+  <path fill="url(#hatch)" d="M291.78125,384.9375L294.21875,383.3125 294.21875,388.9375 291.78125,390.5625Z"/>
+  <path fill="#faf9f2" d="M282.03125,381.1875L291.78125,384.9375 294.21875,383.3125 284.46875,379.5625Z"/>
+  <path fill="#faf9f2" d="M290.5625,383.875L297.0625,386.375 297.0625,416.375 290.5625,413.875Z"/>
+  <path fill="url(#hatch)" d="M297.0625,386.375L301.9375,383.125 301.9375,413.125 297.0625,416.375Z"/>
+  <path fill="#faf9f2" d="M290.5625,383.875L297.0625,386.375 301.9375,383.125 295.4375,380.625Z"/>
+  <path fill="#faf9f2" d="M298.28125,398.6875L308.03125,402.4375 308.03125,408.0625 298.28125,404.3125Z"/>
+  <path fill="url(#hatch)" d="M308.03125,402.4375L310.46875,400.8125 310.46875,406.4375 308.03125,408.0625Z"/>
+  <path fill="#faf9f2" d="M298.28125,398.6875L308.03125,402.4375 310.46875,400.8125 300.71875,397.0625Z"/>
+  <path fill="#faf9f2" d="M298.28125,387.4375L308.03125,391.1875 308.03125,396.8125 298.28125,393.0625Z"/>
+  <path fill="url(#hatch)" d="M308.03125,391.1875L310.46875,389.5625 310.46875,395.1875 308.03125,396.8125Z"/>
+  <path fill="#faf9f2" d="M298.28125,387.4375L308.03125,391.1875 310.46875,389.5625 300.71875,385.8125Z"/>
+  <use href="#ground-front" x="351.5" y="445"/>
+  <use href="#face1" x="351.5" y="445"/>
+  <use href="#ground-side" x="397" y="442"/>
+  <use href="#face1" x="397" y="442"/>
+  <use href="#course" x="280" y="116"/>
+  <use href="#course" x="306" y="156"/>
+  <use href="#course" x="332" y="196"/>
+  <use href="#course" x="358" y="236"/>
+  <use href="#eave" x="384" y="276"/>
+  <path fill="#faf9f2" d="M308.03125,402.4375L317.78125,406.1875 317.78125,411.8125 308.03125,408.0625Z"/>
+  <path fill="url(#hatch)" d="M317.78125,406.1875L320.21875,404.5625 320.21875,410.1875 317.78125,411.8125Z"/>
+  <path fill="#faf9f2" d="M308.03125,402.4375L317.78125,406.1875 320.21875,404.5625 310.46875,400.8125Z"/>
+  <path fill="#faf9f2" d="M308.03125,391.1875L317.78125,394.9375 317.78125,400.5625 308.03125,396.8125Z"/>
+  <path fill="url(#hatch)" d="M317.78125,394.9375L320.21875,393.3125 320.21875,398.9375 317.78125,400.5625Z"/>
+  <path fill="#faf9f2" d="M308.03125,391.1875L317.78125,394.9375 320.21875,393.3125 310.46875,389.5625Z"/>
+  <path fill="#faf9f2" d="M316.5625,393.875L323.0625,396.375 323.0625,426.375 316.5625,423.875Z"/>
+  <path fill="url(#hatch)" d="M323.0625,396.375L327.9375,393.125 327.9375,423.125 323.0625,426.375Z"/>
+  <path fill="#faf9f2" d="M316.5625,393.875L323.0625,396.375 327.9375,393.125 321.4375,390.625Z"/>
+  <use href="#ground-front" x="377.5" y="455"/>
+  <use href="#ground-side" x="377.5" y="455"/>
+  <use href="#face1" x="377.5" y="455"/>
+  <use href="#course" x="260.5" y="129"/>
+  <use href="#course" x="286.5" y="169"/>
+  <use href="#course" x="312.5" y="209"/>
+  <use href="#course" x="338.5" y="249"/>
+  <use href="#eave" x="364.5" y="289"/>
+  <path d="M348.25,433.5m-3 0-3-7m6 7v-11m3 11 4-7"/>
+  <path d="M393.75,430.5m-3 0-3-7m6 7v-11m3 11 4-7"/>
+</svg>
