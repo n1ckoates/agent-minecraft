@@ -64,7 +64,8 @@ import java.util.TreeMap;
 
 /**
  * Isolated worker for the official 26.4 resource codecs, render backend and PostChain. Never starts
- * Minecraft. All outputs are in a per-command scratch directory.
+ * Minecraft. All outputs are in a per-command scratch directory. Cross-file pack checks run in the
+ * Go CLI, which reads {@code sound-events.txt} from that directory.
  */
 public final class EffectLab {
     static int failures;
@@ -91,17 +92,19 @@ public final class EffectLab {
     static void run(String[] args) throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+        boolean check = args[3].equals("check");
+        // Before anything that needs a pack or GPU, so the Go check has it even if they fail.
+        if (check) soundEvents(Path.of(SOUND_EVENTS));
         List<net.minecraft.server.packs.PackResources> packs = new ArrayList<>();
         packs.add(pack("vanilla", packRoot(args[1])));
         Path overlay = args[2].equals("-") ? null : packRoot(args[2]);
         if (overlay != null) packs.add(pack("preview", overlay));
         MultiPackResourceManager resources =
                 new MultiPackResourceManager(PackType.CLIENT_RESOURCES, packs);
-        boolean check = args[3].equals("check");
         if (check)
             checkData(
                     resources,
-                    packs,
+                    packs.getLast(),
                     overlay,
                     packs.getLast().getNamespaces(PackType.CLIENT_RESOURCES));
         Set<String> ids = new LinkedHashSet<>();
@@ -172,13 +175,31 @@ public final class EffectLab {
         if (check) {
             info.put("items", items);
             info.put("models", models);
-            counts.forEach((k, v) -> info.putIfAbsent(k.replace(' ', '_'), v));
-            info.put("warnings", warnings);
+            // Cross-file warnings and counts come from the Go check.
+            info.put("warnings", List.of());
         }
         Files.writeString(Path.of("info.json"), new Gson().toJson(info));
     }
 
     private static int items, models;
+
+    static final String SOUND_EVENTS = "sound-events.txt";
+
+    /**
+     * Writes the built-in sound event IDs, one per line and sorted. They live in the client's
+     * registry rather than in any file the Go check can read.
+     */
+    static void soundEvents(Path file) throws java.io.IOException {
+        Set<String> ids = new java.util.TreeSet<>();
+        BuiltInRegistries.SOUND_EVENT.keySet().forEach(id -> ids.add(id.toString()));
+        Path partial = file.resolveSibling(file.getFileName() + ".partial");
+        Files.writeString(partial, String.join("\n", ids) + "\n");
+        Files.move(
+                partial,
+                file,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+    }
 
     static PathPackResources pack(String id, Path path) {
         return new PathPackResources(
@@ -188,12 +209,12 @@ public final class EffectLab {
     }
 
     /**
-     * Parses metadata, item definitions and models with the codecs the client uses, and resolves
-     * what they point at.
+     * Parses metadata, item definitions, models, blockstates, animations and sounds with the codecs
+     * the client uses. What the files point at is checked by the Go CLI.
      */
     static void checkData(
             MultiPackResourceManager resources,
-            List<net.minecraft.server.packs.PackResources> packs,
+            net.minecraft.server.packs.PackResources overlay,
             Path pack,
             Set<String> namespaces)
             throws Exception {
@@ -208,19 +229,17 @@ public final class EffectLab {
         if (!section.supportedFormats().isValueInRange(ours)) fail("pack does not support " + ours);
 
         net.minecraft.client.ClientBootstrap.bootstrap();
-        PackCheck.Source source = source(packs, namespaces);
-        // The client's own codecs first, for the shape of each file.
-        codec(source, "items", ".json", (id, json) -> {
+        codec(overlay, "items", ".json", (id, json) -> {
             ClientItem.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
             items++;
         });
-        codec(source, "models", ".json", (id, json) -> {
+        codec(overlay, "models", ".json", (id, json) -> {
             CuboidModel.fromStream(new java.io.StringReader(json.toString()));
             models++;
         });
-        codec(source, "blockstates", ".json", (id, json) ->
+        codec(overlay, "blockstates", ".json", (id, json) ->
                 BlockStateModelDispatcher.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
-        codec(source, "textures", ".png.mcmeta", (id, json) -> {
+        codec(overlay, "textures", ".png.mcmeta", (id, json) -> {
             if (json.getAsJsonObject().has("animation"))
                 AnimationMetadataSection.CODEC
                         .parse(JsonOps.INSTANCE, json.getAsJsonObject().get("animation"))
@@ -243,98 +262,44 @@ public final class EffectLab {
                     }
                 }
             } catch (Exception e) {
-                // PackCheck reports unreadable files.
+                // The Go check reports unreadable files.
             }
         }
-        // Then what the files point at, across the pack and vanilla.
-        Set<Identifier> events = BuiltInRegistries.SOUND_EVENT.keySet();
-        PackCheck check =
-                new PackCheck(source, name -> events.contains(Identifier.parse(name)))
-                        .run();
-        check.failures.forEach(EffectLab::fail);
-        check.warnings.forEach(w -> System.out.println("WARNING " + w));
-        warnings.addAll(check.warnings);
-        counts.putAll(check.counts);
     }
-
-    static final List<String> warnings = new ArrayList<>();
-    static final Map<String, Integer> counts = new TreeMap<>();
 
     interface Parse {
         void accept(Identifier id, JsonElement json) throws Exception;
     }
 
-    /** Runs a client codec over each of the pack's own files in a folder. */
-    static void codec(PackCheck.Source source, String folder, String suffix, Parse parse)
-            throws java.io.IOException {
-        for (String id : source.list(folder, suffix, true)) {
-            try {
-                byte[] data = source.read(id);
-                parse.accept(
-                        Identifier.parse(id),
-                        JsonParser.parseString(new String(data, java.nio.charset.StandardCharsets.UTF_8)));
-            } catch (Exception e) {
-                fail(id + ": " + e.getMessage());
-            }
-        }
-    }
-
     /**
-     * Lets {@link PackCheck} read the packs file by file, overlay first. The resource manager hides
-     * {@code .mcmeta} files from listings, so this goes to the packs directly.
+     * Runs a client codec over each of the pack's own files in a folder. Lists the pack directly, as
+     * the resource manager hides {@code .mcmeta} files.
      */
-    static PackCheck.Source source(
-            List<net.minecraft.server.packs.PackResources> packs, Set<String> namespaces) {
-        List<net.minecraft.server.packs.PackResources> top = new ArrayList<>(packs);
-        java.util.Collections.reverse(top);
-        return new PackCheck.Source() {
-            /** The topmost pack holding a file, or null. */
-            net.minecraft.server.packs.PackResources owner(String id) {
-                Identifier at = Identifier.tryParse(id);
-                if (at == null) return null;
-                for (var pack : top)
-                    if (pack.getResource(PackType.CLIENT_RESOURCES, at) != null) return pack;
-                return null;
-            }
-
-            @Override
-            public byte[] read(String id) throws java.io.IOException {
-                var pack = owner(id);
-                if (pack == null) return null;
-                try (var in =
-                        pack.getResource(PackType.CLIENT_RESOURCES, Identifier.parse(id)).get()) {
-                    return in.readAllBytes();
-                }
-            }
-
-            @Override
-            public boolean inPack(String id) {
-                var pack = owner(id);
-                return pack != null && pack.packId().equals("preview");
-            }
-
-            @Override
-            public java.util.Collection<String> list(String folder, String suffix, boolean packOnly) {
-                Set<String> found = new java.util.TreeSet<>();
-                for (var pack : top) {
-                    if (packOnly && !pack.packId().equals("preview")) continue;
-                    for (String ns : pack.getNamespaces(PackType.CLIENT_RESOURCES))
-                        pack.listResources(
-                                PackType.CLIENT_RESOURCES,
-                                ns,
-                                folder,
-                                (id, supplier) -> {
-                                    if (id.getPath().endsWith(suffix)) found.add(id.toString());
-                                });
-                }
-                return found;
-            }
-
-            @Override
-            public java.util.Collection<String> namespaces() {
-                return namespaces;
-            }
-        };
+    static void codec(
+            net.minecraft.server.packs.PackResources pack, String folder, String suffix, Parse parse) {
+        Map<String, net.minecraft.server.packs.resources.IoSupplier<java.io.InputStream>> found =
+                new TreeMap<>();
+        for (String ns : pack.getNamespaces(PackType.CLIENT_RESOURCES))
+            pack.listResources(
+                    PackType.CLIENT_RESOURCES,
+                    ns,
+                    folder,
+                    (id, supplier) -> {
+                        if (id.getPath().endsWith(suffix)) found.put(id.toString(), supplier);
+                    });
+        found.forEach(
+                (id, supplier) -> {
+                    try (var in = supplier.get()) {
+                        parse.accept(
+                                Identifier.parse(id),
+                                JsonParser.parseString(
+                                        new String(
+                                                in.readAllBytes(),
+                                                java.nio.charset.StandardCharsets.UTF_8)));
+                    } catch (Exception e) {
+                        fail(id + ": " + e.getMessage());
+                    }
+                });
     }
 
     static void fail(String message) {

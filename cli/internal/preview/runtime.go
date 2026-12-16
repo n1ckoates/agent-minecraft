@@ -95,6 +95,7 @@ const Help = `agent-minecraft preview • offline Minecraft Java previews
   effect ID[,ID...] IMAGE.png OUT.png [--depth METERS] [--switch IMAGE.png --at TICK]
   check --pack DIR_OR_ZIP [--backend vulkan|opengl]
         Validate models, textures, items, blockstates, sounds, animations and post effects.
+        Reference checks require strict JSON and read up to 64 MiB per resource.
         effect and check start a GPU worker with Minecraft's shader code, which times out after 180s.
 
 Set MINECRAFT_HOME to override the launcher cache directory (absolute path).

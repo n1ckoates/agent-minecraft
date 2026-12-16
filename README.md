@@ -249,7 +249,7 @@ agent-minecraft preview item apple apple.png --pack ./pack --view firstperson
 <details>
 <summary>Test post-processing shaders</summary>
 
-Pack checks compile post-processing shaders using Minecraft’s own code. GPU effects require a graphical desktop and Vulkan or OpenGL.
+Pack checks require strict JSON and limit individual resources read for cross-file checks to 64 MiB. They compile post-processing shaders using Minecraft’s own code. GPU effects require a graphical desktop and Vulkan or OpenGL.
 
 Replace `demo:flash` with an effect from your pack. Compare several ticks in one contact sheet or render a world with depth information:
 

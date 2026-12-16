@@ -359,6 +359,9 @@ func (c *call) worker(backend string, prepare func(*EffectJob) error, finish fun
 	ctx, stop := c.context()
 	defer stop()
 	info, err := RunEffects(ctx, job)
+	if job.Chain == CheckChain && ctx.Err() == nil {
+		info.Raw, err = checkReferences(job, info.Raw, err)
+	}
 	if err != nil {
 		return err
 	}
