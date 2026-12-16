@@ -24,6 +24,8 @@ const help = `agent-minecraft [--session NAME] COMMAND
   sessions                             list running clients
   connect 127.0.0.1[:PORT]             join trusted local server, accept its packs
   disconnect | reconnect | close       return to menu, rejoin, or quit
+  scan [ID] --radius N                 read a cube around the player (1–32)
+  scan [ID] --from X,Y,Z --to X,Y,Z    read inclusive bounds along +X, +Y, +Z
   snapshot                             read client state, HUD, target, tab and entities
   events [--since CURSOR] | events clear
   block X Y Z                          inspect a loaded block in the client
