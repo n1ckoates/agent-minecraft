@@ -1,5 +1,5 @@
 plugins { java }
-group = "dev.mcpreview"
+group = "com.nickoates.agentminecraft.preview"
 version = rootProject.version
 repositories { mavenCentral() }
 java.toolchain.languageVersion.set(rootProject.extensions.getByType<JavaPluginExtension>().toolchain.languageVersion)
@@ -32,7 +32,7 @@ val defaultsFile = defaultsDir.map { it.file("defaults.properties") }
 val blockDefaults = tasks.register<JavaExec>("blockDefaults") {
     dependsOn(tasks.classes)
     classpath = sourceSets.main.get().output + game
-    mainClass.set("dev.mcpreview.BlockDefaults")
+    mainClass.set("com.nickoates.agentminecraft.preview.BlockDefaults")
     systemProperty("log4j2.configurationFile", "classpath:mcpreview-logging.xml")
     args(defaultsFile.get().asFile.absolutePath)
     inputs.file(rootProject.file("package.json"))
@@ -54,7 +54,7 @@ tasks.register<JavaExec>("smokeTest") {
     description = "Render offline fixtures and check both graphics backends."
     dependsOn(":installDist")
     classpath = smoke.runtimeClasspath
-    mainClass.set("dev.mcpreview.SmokeTest")
+    mainClass.set("com.nickoates.agentminecraft.preview.SmokeTest")
     systemProperty("java.awt.headless", "true")
     systemProperty("log4j2.configurationFile", "classpath:mcpreview-logging.xml")
 }
