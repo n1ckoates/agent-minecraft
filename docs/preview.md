@@ -1,4 +1,4 @@
-# Offline previews
+# Build and asset previews
 
 Render Minecraft Java assets, saved builds and post effects as PNGs. Run `agent-minecraft preview --help` for the flags. After the first download the commands work offline. No client session, plugin or server is needed.
 
