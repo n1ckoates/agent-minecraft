@@ -45,7 +45,7 @@ const noSleep = async () => {};
 
 // --- fakes -----------------------------------------------------------------
 
-function fakeGithub({ tags = {}, releases = [] } = {}) {
+const fakeGithub = ({ tags = {}, releases = [] } = {}) => {
   let nextId = 100;
   const gh = {
     tags: { ...tags },
@@ -139,10 +139,10 @@ function fakeGithub({ tags = {}, releases = [] } = {}) {
     },
   };
   return gh;
-}
+};
 
 // A registry where publishes become visible after `delay` polls.
-function fakeNpm({ delay = 0, registry = {} } = {}) {
+const fakeNpm = ({ delay = 0, registry = {} } = {}) => {
   const npm = {
     delay,
     registry: { ...registry }, // spec -> { integrity, polls }
@@ -195,15 +195,13 @@ function fakeNpm({ delay = 0, registry = {} } = {}) {
     },
   };
   return npm;
-}
+};
 
 const scratch = await fs.mkdtemp(path.join(os.tmpdir(), "release-tests-"));
 after(() => fs.rm(scratch, { recursive: true, force: true }));
-async function tempdir() {
-  return fs.mkdtemp(path.join(scratch, "case-"));
-}
+const tempdir = async () => fs.mkdtemp(path.join(scratch, "case-"));
 
-async function packTarball(file, manifest, binary) {
+const packTarball = async (file, manifest, binary) => {
   const dir = await tempdir();
   await fs.mkdir(path.join(dir, "package"));
   await fs.writeFile(
@@ -218,10 +216,10 @@ async function packTarball(file, manifest, binary) {
     );
   }
   execFileSync("tar", ["-czf", file, "-C", dir, "package"]);
-}
+};
 
 // A build/release directory as scripts/package.mjs writes it.
-async function buildRelease({ version = VERSION, seed = "a", mutate } = {}) {
+const buildRelease = async ({ version = VERSION, seed = "a", mutate } = {}) => {
   const dir = await tempdir();
   await fs.mkdir(path.join(dir, "bin"), { recursive: true });
   await fs.mkdir(path.join(dir, "npm"), { recursive: true });
@@ -248,9 +246,9 @@ async function buildRelease({ version = VERSION, seed = "a", mutate } = {}) {
     );
   }
   return dir;
-}
+};
 
-async function stagedRelease(options) {
+const stagedRelease = async (options) => {
   const github = fakeGithub();
   const dir = await buildRelease(options);
   await stage({
@@ -263,21 +261,19 @@ async function stagedRelease(options) {
     sleep: noSleep,
   });
   return { github, dir };
-}
+};
 
-function publishArgs(github, npm, workdir, extra = {}) {
-  return {
-    github,
-    npm,
-    manifest: MANIFEST,
-    workdir,
-    timeoutMs: 60_000,
-    log: quiet,
-    sleep: noSleep,
-    runId: "1",
-    ...extra,
-  };
-}
+const publishArgs = (github, npm, workdir, extra = {}) => ({
+  github,
+  npm,
+  manifest: MANIFEST,
+  workdir,
+  timeoutMs: 60_000,
+  log: quiet,
+  sleep: noSleep,
+  runId: "1",
+  ...extra,
+});
 
 // --- pure helpers ------------------------------------------------------------
 
@@ -382,7 +378,7 @@ test("npm failures are classified", () => {
 
 // --- npm client against a fake CLI ----------------------------------------------
 
-function fakeRun(results) {
+const fakeRun = (results) => {
   const calls = [];
   const run = async (cmd, args) => {
     calls.push([cmd, ...args]);
@@ -396,7 +392,7 @@ function fakeRun(results) {
     };
   };
   return { run, calls };
-}
+};
 
 test("npm client reads integrity and treats missing versions as absent", async () => {
   const { run, calls } = fakeRun([

@@ -28,7 +28,7 @@ export default function InstallCommand() {
     return () => clearTimeout(timer);
   }, [message]);
 
-  async function copy() {
+  const copy = async () => {
     try {
       await navigator.clipboard.writeText(command);
       setMessage("Copied");
@@ -40,7 +40,7 @@ export default function InstallCommand() {
       }
       setMessage("Copy the selected command");
     }
-  }
+  };
 
   return (
     <div className="install">

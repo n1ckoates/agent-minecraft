@@ -50,22 +50,22 @@ const source = {
   },
 };
 
-async function tempDir(t) {
+const tempDir = async (t) => {
   const dir = await fs.mkdtemp(
     path.join(os.tmpdir(), "agent-minecraft-package-")
   );
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   return fs.realpath(dir);
-}
+};
 
-async function write(file, content, mode = 0o644) {
+const write = async (file, content, mode = 0o644) => {
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, content);
   await fs.chmod(file, mode);
-}
+};
 
 // Minimal tar reader for gzipped npm tarballs: returns {path: {mode, data}}.
-async function readTarball(file) {
+const readTarball = async (file) => {
   const tar = zlib.gunzipSync(await fs.readFile(file));
   const entries = {};
   for (let offset = 0; offset + 512 <= tar.length;) {
@@ -90,10 +90,10 @@ async function readTarball(file) {
     offset += 512 + Math.ceil(size / 512) * 512;
   }
   return entries;
-}
+};
 
 // A checkout as installDist leaves it, with fake native builds.
-async function fixtureRoot(t) {
+const fixtureRoot = async (t) => {
   const root = await tempDir(t);
   await write(path.join(root, "package.json"), JSON.stringify(source, null, 2));
   await write(path.join(root, "README.md"), "# agent-minecraft\n");
@@ -142,16 +142,16 @@ async function fixtureRoot(t) {
     "class Mod {}\n"
   );
   return root;
-}
+};
 
 // Writes a POSIX script that reports its target, standing in for go build.
-async function fakeBuild({ target, output }) {
+const fakeBuild = async ({ target, output }) => {
   await write(
     output,
     `#!/bin/sh\necho "native ${targetKey(target)} $*"\n`,
     0o700
   );
-}
+};
 
 const hasGo = spawnSync("go", ["version"]).status === 0;
 
@@ -433,11 +433,11 @@ test(
 );
 
 // An installed layout with a fake native binary for the host platform.
-async function installed(
+const installed = async (
   t,
   script,
   { version = VERSION, withPlatform = true } = {}
-) {
+) => {
   const dir = await tempDir(t);
   const pkg = path.join(dir, "node_modules", "agent-minecraft");
   await write(
@@ -459,10 +459,10 @@ async function installed(
     );
   }
   return path.join(pkg, "bin", "agent-minecraft.cjs");
-}
+};
 
-function node(args, options = {}) {
-  return new Promise((resolve) => {
+const node = (args, options = {}) =>
+  new Promise((resolve) => {
     const child = spawn(process.execPath, args, {
       stdio: ["ignore", "pipe", "pipe"],
       ...options,
@@ -480,7 +480,6 @@ function node(args, options = {}) {
       resolve({ code, signal, stdout, stderr })
     );
   });
-}
 
 test("launcher rejects unsupported platforms", () => {
   assert.throws(

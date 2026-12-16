@@ -33,7 +33,7 @@ export const STAGING_PREFIX = "npm-";
 // ---------------------------------------------------------------------------
 // Release layout
 
-export function releaseLayout(root, version) {
+export const releaseLayout = (root, version) => {
   const natives = TARGETS.map((target) => ({
     name: platformName(target),
     version,
@@ -54,21 +54,19 @@ export function releaseLayout(root, version) {
     binaries,
     assets: [...binaries, "SHA256SUMS", ...packages.map((p) => p.asset)],
   };
-}
+};
 
 export const tagFor = (version) => `v${version}`;
 export const releaseName = (root, version, minecraft) =>
   `${root} ${version} for Minecraft ${minecraft}`;
 
-export function integrityOf(buffer) {
-  return `sha512-${createHash("sha512").update(buffer).digest("base64")}`;
-}
+export const integrityOf = (buffer) =>
+  `sha512-${createHash("sha512").update(buffer).digest("base64")}`;
 
-export function sha256Of(buffer) {
-  return createHash("sha256").update(buffer).digest("hex");
-}
+export const sha256Of = (buffer) =>
+  createHash("sha256").update(buffer).digest("hex");
 
-export function parseSums(text) {
+export const parseSums = (text) => {
   const sums = new Map();
   for (const line of text.split("\n")) {
     if (!line.trim()) {
@@ -81,10 +79,10 @@ export function parseSums(text) {
     sums.set(match[2], match[1]);
   }
   return sums;
-}
+};
 
 // The section of CHANGELOG.md for one version, without its heading.
-export function changelogSection(changelog, version) {
+export const changelogSection = (changelog, version) => {
   const lines = changelog.split("\n");
   const heading = new RegExp(`^## ${version.replaceAll(".", "\\.")}(\\s|$)`);
   const start = lines.findIndex((line) => heading.test(line));
@@ -99,10 +97,10 @@ export function changelogSection(changelog, version) {
     .slice(start + 1, end)
     .join("\n")
     .trim();
-}
+};
 
-export function releaseBody({ root, version, minecraft, java, notes }) {
-  return `${[
+export const releaseBody = ({ root, version, minecraft, java, notes }) =>
+  `${[
     `Requires Minecraft Java Edition ${minecraft} and Java ${java}.`,
     "",
     "```sh",
@@ -115,19 +113,18 @@ export function releaseBody({ root, version, minecraft, java, notes }) {
   ]
     .join("\n")
     .trim()}\n`;
-}
 
 // The version of Minecraft a package.json targets. Accepts a parsed object.
-export function minecraftOf(manifest) {
+export const minecraftOf = (manifest) => {
   const value = manifest?.minecraft?.version;
   return value === undefined ? undefined : String(value);
-}
+};
 
 // ---------------------------------------------------------------------------
 // Change files
 
 // Front matter values of a change file, e.g. { default: 'major' }.
-export function changeTypes(text) {
+export const changeTypes = (text) => {
   const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
   if (!match) {
     return [];
@@ -137,11 +134,11 @@ export function changeTypes(text) {
     .map((line) => /^\s*("?[^":]+"?)\s*:\s*"?([A-Za-z]+)"?\s*$/.exec(line))
     .filter(Boolean)
     .map((m) => m[2].toLowerCase());
-}
+};
 
 // Returns null when fine, otherwise a reason. `changes` maps added or edited
 // change file paths to their contents.
-export function checkMinecraftChange({ before, after, changes }) {
+export const checkMinecraftChange = ({ before, after, changes }) => {
   const old = minecraftOf(before);
   const now = minecraftOf(after);
   if (old === undefined || old === now) {
@@ -154,13 +151,13 @@ export function checkMinecraftChange({ before, after, changes }) {
     return null;
   }
   return `minecraft.version changed from ${old} to ${now ?? "(none)"}. Add a change file in .changeset/ with "default: major" describing the new Minecraft requirement (see docs/releases.md).`;
-}
+};
 
 // ---------------------------------------------------------------------------
 // Processes
 
-export function exec(command, args, options = {}) {
-  return new Promise((resolve) => {
+export const exec = (command, args, options = {}) =>
+  new Promise((resolve) => {
     execFile(
       command,
       args,
@@ -177,18 +174,17 @@ export function exec(command, args, options = {}) {
       }
     );
   });
-}
 
-async function git(args, options) {
+const git = async (args, options) => {
   const result = await exec("git", args, options);
   if (result.code !== 0) {
     throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim()}`);
   }
   return result.stdout.toString();
-}
+};
 
 // package/package.json inside an npm tarball.
-export async function tarballManifest(file) {
+export const tarballManifest = async (file) => {
   const result = await exec("tar", ["-xzOf", file, "package/package.json"]);
   if (result.code !== 0) {
     throw new Error(
@@ -196,7 +192,7 @@ export async function tarballManifest(file) {
     );
   }
   return JSON.parse(result.stdout.toString());
-}
+};
 
 // ---------------------------------------------------------------------------
 // GitHub
@@ -212,14 +208,14 @@ export class HttpError extends Error {
 const transientStatus = (status) =>
   status === 408 || status === 429 || status >= 500;
 
-export function githubClient({
+export const githubClient = ({
   token = process.env.GITHUB_TOKEN,
   repo = process.env.GITHUB_REPOSITORY,
   api = process.env.GITHUB_API_URL || "https://api.github.com",
   fetch = globalThis.fetch,
   sleep = delay,
   log = console.log,
-} = {}) {
+} = {}) => {
   if (!token) {
     throw new Error("GITHUB_TOKEN is not set");
   }
@@ -234,7 +230,7 @@ export function githubClient({
 
   // Idempotent requests are retried on transient failures. Writes aren't;
   // their callers re-read state instead.
-  async function request(
+  const request = async (
     method,
     url,
     {
@@ -244,7 +240,7 @@ export function githubClient({
       raw = false,
       retry = method === "GET" || method === "DELETE",
     } = {}
-  ) {
+  ) => {
     const full = url.startsWith("http") ? url : `${api}${url}`;
     for (let attempt = 1; ; attempt++) {
       let response;
@@ -287,7 +283,7 @@ export function githubClient({
       }
       throw new HttpError(method, full, response.status, text);
     }
-  }
+  };
   const missing = (error) => {
     if (error instanceof HttpError && error.status === 404) {
       return null;
@@ -377,17 +373,17 @@ export function githubClient({
     },
   };
   return client;
-}
+};
 
 // Uploads an asset, tolerating an earlier attempt that GitHub accepted but
 // didn't confirm. Uploads are retried only after the asset list shows none.
-export async function uploadOnce(
+export const uploadOnce = async (
   github,
   release,
   name,
   data,
   { sleep = delay, log = console.log } = {}
-) {
+) => {
   for (let attempt = 1; ; attempt++) {
     try {
       return await github.uploadAsset(release, name, data);
@@ -396,8 +392,9 @@ export async function uploadOnce(
         (a) => a.name === name
       );
       if (existing?.state === "uploaded") {
-        if ((await github.downloadAsset(existing.id)).equals(data))
+        if ((await github.downloadAsset(existing.id)).equals(data)) {
           return existing;
+        }
         throw new Error(`Draft already contains different bytes for ${name}`, {
           cause: error,
         });
@@ -412,7 +409,7 @@ export async function uploadOnce(
       await sleep(3000 * attempt);
     }
   }
-}
+};
 
 // ---------------------------------------------------------------------------
 // npm
@@ -446,7 +443,7 @@ const TRANSIENT_CODES = new Set([
 
 // Sorts an npm failure into exists (the registry already has this version),
 // transient (worth retrying; may have been accepted) or fatal.
-export function classifyNpm(stderr, exitCode = 1, signal = null) {
+export const classifyNpm = (stderr, exitCode = 1, signal = null) => {
   const code =
     /npm (?:error|ERR!) code (\S+)/.exec(stderr)?.[1] ??
     /"code":\s*"([^"]+)"/.exec(stderr)?.[1] ??
@@ -470,91 +467,89 @@ export function classifyNpm(stderr, exitCode = 1, signal = null) {
     return { kind: "transient", code };
   }
   return { kind: "fatal", code };
-}
+};
 
-export function npmClient({ npm = "npm", run = exec, env = process.env } = {}) {
-  return {
-    // dist.integrity of name@version as the registry serves it now, or null
-    // when the package or version isn't visible.
-    async integrity(name, version) {
-      const result = await run(
-        npm,
-        [
-          "view",
-          `${name}@${version}`,
-          "dist.integrity",
-          "--json",
-          "--prefer-online",
-        ],
-        {
-          env,
-        }
-      );
-      const stdout = result.stdout.toString().trim();
-      if (result.code === 0) {
-        if (!stdout) {
-          throw new Error(`npm returned no integrity for ${name}@${version}`);
-        }
-        const value = JSON.parse(stdout);
-        if (typeof value !== "string" || !value.startsWith("sha512-")) {
-          throw new Error(`Invalid npm integrity for ${name}@${version}`);
-        }
-        return value;
+export const npmClient = ({
+  npm = "npm",
+  run = exec,
+  env = process.env,
+} = {}) => ({
+  // dist.integrity of name@version as the registry serves it now, or null
+  // when the package or version isn't visible.
+  async integrity(name, version) {
+    const result = await run(
+      npm,
+      [
+        "view",
+        `${name}@${version}`,
+        "dist.integrity",
+        "--json",
+        "--prefer-online",
+      ],
+      {
+        env,
       }
-      const text = `${result.stderr}\n${stdout}`;
-      if (/\bE404\b/.test(text)) {
-        return null;
+    );
+    const stdout = result.stdout.toString().trim();
+    if (result.code === 0) {
+      if (!stdout) {
+        throw new Error(`npm returned no integrity for ${name}@${version}`);
       }
-      const { kind, code } = classifyNpm(text, result.code, result.signal);
-      throw new NpmError(
-        `npm view ${name}@${version} failed: ${text.trim().slice(0, 800)}`,
-        {
-          code,
-          kind: kind === "exists" ? "transient" : kind,
-        }
-      );
-    },
-    // npm adds provenance automatically for OIDC from a public repository.
-    async publish(file, { tag = "latest" } = {}) {
-      const result = await run(
-        npm,
-        [
-          "publish",
-          file,
-          "--access",
-          "public",
-          "--fetch-retries=0",
-          "--tag",
-          tag,
-          "--ignore-scripts",
-        ],
-        { env }
-      );
-      if (result.code === 0) {
-        return;
+      const value = JSON.parse(stdout);
+      if (typeof value !== "string" || !value.startsWith("sha512-")) {
+        throw new Error(`Invalid npm integrity for ${name}@${version}`);
       }
-      const text = `${result.stderr}\n${result.stdout.toString()}`;
-      const { kind, code } = classifyNpm(text, result.code, result.signal);
-      throw new NpmError(
-        `npm publish ${path.basename(file)} failed: ${text.trim().slice(0, 1500)}`,
-        { code, kind }
-      );
-    },
-  };
-}
+      return value;
+    }
+    const text = `${result.stderr}\n${stdout}`;
+    if (/\bE404\b/.test(text)) {
+      return null;
+    }
+    const { kind, code } = classifyNpm(text, result.code, result.signal);
+    throw new NpmError(
+      `npm view ${name}@${version} failed: ${text.trim().slice(0, 800)}`,
+      {
+        code,
+        kind: kind === "exists" ? "transient" : kind,
+      }
+    );
+  },
+  // npm adds provenance automatically for OIDC from a public repository.
+  async publish(file, { tag = "latest" } = {}) {
+    const result = await run(
+      npm,
+      [
+        "publish",
+        file,
+        "--access",
+        "public",
+        "--fetch-retries=0",
+        "--tag",
+        tag,
+        "--ignore-scripts",
+      ],
+      { env }
+    );
+    if (result.code === 0) {
+      return;
+    }
+    const text = `${result.stderr}\n${result.stdout.toString()}`;
+    const { kind, code } = classifyNpm(text, result.code, result.signal);
+    throw new NpmError(
+      `npm publish ${path.basename(file)} failed: ${text.trim().slice(0, 1500)}`,
+      { code, kind }
+    );
+  },
+});
 
 // ---------------------------------------------------------------------------
 // Commands
 
-export function delay(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+export const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function readJson(file) {
-  return JSON.parse(await fs.readFile(file, "utf-8"));
-}
+const readJson = async (file) => JSON.parse(await fs.readFile(file, "utf-8"));
 
-export async function state({ github, manifest, headSha }) {
+export const state = async ({ github, manifest, headSha }) => {
   const { version } = manifest;
   const tag = tagFor(version);
   const [tagSha, release] = await Promise.all([
@@ -577,10 +572,10 @@ export async function state({ github, manifest, headSha }) {
     sha: tagSha ?? headSha,
     resume: Boolean(tagSha || release),
   };
-}
+};
 
 // Checks build/release against itself and returns what's in it.
-export async function verifyLocal(dir, manifest) {
+export const verifyLocal = async (dir, manifest) => {
   const layout = releaseLayout(manifest.name, manifest.version);
   const files = new Map();
   const sums = parseSums(
@@ -648,9 +643,9 @@ export async function verifyLocal(dir, manifest) {
     files.set(pkg.asset, await fs.readFile(file));
   }
   return { layout, files };
-}
+};
 
-export async function stage({
+export const stage = async ({
   github,
   dir,
   sha,
@@ -658,7 +653,7 @@ export async function stage({
   changelog,
   log = console.log,
   sleep = delay,
-}) {
+}) => {
   const { version, name: root } = manifest;
   const tag = tagFor(version);
   const minecraft = minecraftOf(manifest);
@@ -728,17 +723,19 @@ export async function stage({
     );
   }
   for (const asset of assets) {
-    if (layout.assets.includes(asset.name)) await github.deleteAsset(asset.id);
+    if (layout.assets.includes(asset.name)) {
+      await github.deleteAsset(asset.id);
+    }
   }
   for (const name of layout.assets) {
     await uploadOnce(github, release, name, files.get(name), { log, sleep });
     log(`Uploaded ${name}`);
   }
   return { release, reused: false };
-}
+};
 
 // The draft's staged npm tarballs and publish records.
-async function stagedPackages(github, release, manifest) {
+const stagedPackages = async (github, release, manifest) => {
   const layout = releaseLayout(manifest.name, manifest.version);
   const assets = await github.listAssets(release.id);
   const byName = new Map(assets.map((a) => [a.name, a]));
@@ -758,11 +755,11 @@ async function stagedPackages(github, release, manifest) {
     packages.push({ ...pkg, data, integrity: integrityOf(data), record });
   }
   return { layout, packages, assets };
-}
+};
 
 export class ConflictError extends Error {}
 
-async function viewIntegrity(npm, pkg, { sleep, log, attempts = 5 }) {
+const viewIntegrity = async (npm, pkg, { sleep, log, attempts = 5 }) => {
   for (let attempt = 1; ; attempt++) {
     try {
       return await npm.integrity(pkg.name, pkg.version);
@@ -774,24 +771,23 @@ async function viewIntegrity(npm, pkg, { sleep, log, attempts = 5 }) {
       await sleep(5000 * attempt);
     }
   }
-}
+};
 
-function conflict(pkg, seen) {
-  return new ConflictError(
+const conflict = (pkg, seen) =>
+  new ConflictError(
     `npm has ${pkg.name}@${pkg.version} with ${seen}, but the staged tarball is ${pkg.integrity}. npm versions can't be replaced: see "Manual recovery" in docs/releases.md.`
   );
-}
 
 // Publishes one package unless npm already has it. Returns 'visible' when npm
 // already serves the staged tarball, else 'accepted'.
-export async function ensurePublished({
+export const ensurePublished = async ({
   npm,
   pkg,
   record,
   recordAttempt,
   sleep = delay,
   log = console.log,
-}) {
+}) => {
   const seen = await viewIntegrity(npm, pkg, { sleep, log });
   if (seen === pkg.integrity) {
     log(`${pkg.name}@${pkg.version} is already on npm`);
@@ -825,11 +821,11 @@ export async function ensurePublished({
     log(`${error.message}\nChecking visibility before any further action.`);
     return "pending";
   }
-}
+};
 
 // Waits until npm serves exactly the staged tarball. New versions can take a
 // while to appear, e.g. while npm scans them.
-export async function waitVisible({
+export const waitVisible = async ({
   npm,
   pkg,
   timeoutMs,
@@ -837,7 +833,7 @@ export async function waitVisible({
   sleep = delay,
   now = Date.now,
   log = console.log,
-}) {
+}) => {
   const deadline = now() + timeoutMs;
   for (;;) {
     let seen = null;
@@ -863,9 +859,9 @@ export async function waitVisible({
     }
     await sleep(intervalMs);
   }
-}
+};
 
-export async function publish({
+export const publish = async ({
   github,
   npm,
   manifest,
@@ -875,7 +871,7 @@ export async function publish({
   log = console.log,
   sleep = delay,
   now = Date.now,
-}) {
+}) => {
   const tag = tagFor(manifest.version);
   const release = await github.findRelease(tag);
   if (!release) {
@@ -933,15 +929,15 @@ export async function publish({
   if ((await run(root)) !== "visible") {
     await wait(root);
   }
-}
+};
 
-export async function finalize({
+export const finalize = async ({
   github,
   npm,
   manifest,
   log = console.log,
   sleep = delay,
-}) {
+}) => {
   const tag = tagFor(manifest.version);
   const release = await github.findRelease(tag);
   if (!release) {
@@ -955,7 +951,9 @@ export async function finalize({
     );
     const names = new Set(assets.map((a) => a.name));
     for (const name of [...layout.binaries, "SHA256SUMS"]) {
-      if (!names.has(name)) throw new Error(`Draft ${tag} has no ${name}`);
+      if (!names.has(name)) {
+        throw new Error(`Draft ${tag} has no ${name}`);
+      }
     }
     for (const pkg of packages) {
       const seen = await viewIntegrity(npm, pkg, { sleep, log });
@@ -972,10 +970,10 @@ export async function finalize({
     log(`Published ${release.name}`);
   }
   await cleanup({ github, manifest, log });
-}
+};
 
 // Staging assets are only needed until the release is public.
-export async function cleanup({ github, manifest, log = console.log }) {
+export const cleanup = async ({ github, manifest, log = console.log }) => {
   const release = await github.findRelease(tagFor(manifest.version));
   if (!release || release.draft) {
     return;
@@ -993,12 +991,12 @@ export async function cleanup({ github, manifest, log = console.log }) {
       );
     }
   }
-}
+};
 
 // ---------------------------------------------------------------------------
 // CLI
 
-async function writeOutputs(values) {
+const writeOutputs = async (values) => {
   const lines = Object.entries(values)
     .map(([k, v]) => `${k}=${v}`)
     .join("\n");
@@ -1006,9 +1004,9 @@ async function writeOutputs(values) {
   if (process.env.GITHUB_OUTPUT) {
     await fs.appendFile(process.env.GITHUB_OUTPUT, `${lines}\n`);
   }
-}
+};
 
-async function main([command, ...args]) {
+const main = async ([command, ...args]) => {
   const root = process.cwd();
   const manifest = () => readJson(path.join(root, "package.json"));
   switch (command) {
@@ -1130,7 +1128,7 @@ async function main([command, ...args]) {
       );
     }
   }
-}
+};
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   main(process.argv.slice(2)).catch((error) => {

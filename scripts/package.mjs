@@ -60,15 +60,17 @@ export const targetKey = (target) => `${target.os}-${target.cpu}`;
 export const platformName = (target) =>
   launcher.platformPackage(targetKey(target));
 
-function pick(source, fields) {
+const pick = (source, fields) => {
   const out = {};
   for (const field of fields) {
-    if (source[field] !== undefined) out[field] = source[field];
+    if (source[field] !== undefined) {
+      out[field] = source[field];
+    }
   }
   return out;
-}
+};
 
-export function checkSource(source) {
+export const checkSource = (source) => {
   if (source.name !== NAME) {
     throw new Error(`package.json name must be ${NAME}, found ${source.name}`);
   }
@@ -98,9 +100,9 @@ export function checkSource(source) {
       );
     }
   }
-}
+};
 
-export function rootManifest(source) {
+export const rootManifest = (source) => {
   checkSource(source);
   return {
     name: NAME,
@@ -112,9 +114,9 @@ export function rootManifest(source) {
       TARGETS.map((t) => [platformName(t), source.version])
     ),
   };
-}
+};
 
-export function platformManifest(source, target) {
+export const platformManifest = (source, target) => {
   checkSource(source);
   return {
     name: platformName(target),
@@ -126,10 +128,10 @@ export function platformManifest(source, target) {
     files: [`bin/${NAME}`],
     preferUnplugged: true,
   };
-}
+};
 
 // Pinned toolchain behaviour: these variables change the generated code.
-export function goEnv(target, base = process.env) {
+export const goEnv = (target, base = process.env) => {
   const env = { ...base };
   for (const key of [
     "GOFLAGS",
@@ -154,9 +156,9 @@ export function goEnv(target, base = process.env) {
     GOENV: "off",
     ...(target.goarch === "amd64" ? { GOAMD64: "v1" } : { GOARM64: "v8.0" }),
   };
-}
+};
 
-export async function goBuild({ cli, target, output, go = "go" }) {
+export const goBuild = async ({ cli, target, output, go = "go" }) => {
   await run(
     go,
     [
@@ -172,9 +174,9 @@ export async function goBuild({ cli, target, output, go = "go" }) {
     ],
     { cwd: cli, env: goEnv(target), maxBuffer: 16 << 20 }
   );
-}
+};
 
-export async function npmPack({ dir, destination, npm = "npm" }) {
+export const npmPack = async ({ dir, destination, npm = "npm" }) => {
   const { stdout } = await run(
     npm,
     ["pack", "--ignore-scripts", "--json", "--pack-destination", destination],
@@ -191,9 +193,9 @@ export async function npmPack({ dir, destination, npm = "npm" }) {
     shasum: result.shasum,
     files: result.files.map((f) => f.path),
   };
-}
+};
 
-async function exists(file) {
+const exists = async (file) => {
   try {
     await fs.lstat(file);
     return true;
@@ -203,11 +205,11 @@ async function exists(file) {
     }
     throw error;
   }
-}
+};
 
 // Copy regular files and directories with normalised permissions. npm fixes
 // timestamps, so only content, names and modes reach the tarball.
-async function copyTree(from, to) {
+const copyTree = async (from, to) => {
   const stat = await fs.lstat(from);
   if (stat.isDirectory()) {
     await fs.mkdir(to, { recursive: true, mode: 0o755 });
@@ -223,34 +225,33 @@ async function copyTree(from, to) {
   } else {
     throw new Error(`${from} is not a regular file or directory`);
   }
-}
+};
 
-async function copyFile(from, to, mode) {
+const copyFile = async (from, to, mode) => {
   await fs.mkdir(path.dirname(to), { recursive: true, mode: 0o755 });
   await fs.copyFile(from, to);
   await fs.chmod(to, mode);
-}
+};
 
-async function writeJson(file, value) {
+const writeJson = async (file, value) => {
   await fs.writeFile(file, `${JSON.stringify(value, null, 2)}\n`, {
     mode: 0o644,
   });
   await fs.chmod(file, 0o644);
-}
+};
 
-async function sha256(file) {
-  return createHash("sha256")
+const sha256 = async (file) =>
+  createHash("sha256")
     .update(await fs.readFile(file))
     .digest("hex");
-}
 
-export async function stage({
+export const stage = async ({
   root = path.resolve(import.meta.dirname, ".."),
   release = path.join(root, "build", "release"),
   cli = path.join(root, "cli"),
   build = goBuild,
   pack = npmPack,
-} = {}) {
+} = {}) => {
   const source = JSON.parse(
     await fs.readFile(path.join(root, "package.json"), "utf-8")
   );
@@ -366,9 +367,9 @@ export async function stage({
   }
   await fs.rm(packDir, { recursive: true, force: true });
   return { version: manifest.version, binaries, packages };
-}
+};
 
-async function main() {
+const main = async () => {
   const result = await stage();
   const report = {
     version: result.version,
@@ -383,7 +384,7 @@ async function main() {
     })),
   };
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-}
+};
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   main().catch((error) => {

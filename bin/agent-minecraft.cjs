@@ -12,15 +12,12 @@ const path = require("node:path");
 
 const SUPPORTED = ["darwin-arm64", "darwin-x64", "linux-x64"];
 
-function platformKey(platform = process.platform, arch = process.arch) {
-  return `${platform}-${arch}`;
-}
+const platformKey = (platform = process.platform, arch = process.arch) =>
+  `${platform}-${arch}`;
 
-function platformPackage(key) {
-  return `@agent-minecraft/${key}`;
-}
+const platformPackage = (key) => `@agent-minecraft/${key}`;
 
-function readVersion() {
+const readVersion = () => {
   try {
     return JSON.parse(
       fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf-8")
@@ -28,15 +25,15 @@ function readVersion() {
   } catch {
     return;
   }
-}
+};
 
 class LaunchError extends Error {}
 
-function resolveBinary({
+const resolveBinary = ({
   platform = process.platform,
   arch = process.arch,
   paths,
-} = {}) {
+} = {}) => {
   const key = platformKey(platform, arch);
   if (!SUPPORTED.includes(key)) {
     throw new LaunchError(
@@ -85,12 +82,12 @@ function resolveBinary({
     );
   }
   return binary;
-}
+};
 
 // Replace this process where possible, so the native CLI receives signals and
 // reports its exit status directly. Otherwise run it as a child, forward
 // signals and mirror its exit.
-function run(binary, args) {
+const run = (binary, args) => {
   if (
     typeof process.execve === "function" &&
     require("node:worker_threads").isMainThread
@@ -143,9 +140,9 @@ function run(binary, args) {
     }
     process.exit(code ?? 1);
   });
-}
+};
 
-function main() {
+const main = () => {
   let binary;
   try {
     binary = resolveBinary();
@@ -157,7 +154,7 @@ function main() {
     process.exit(1);
   }
   run(binary, process.argv.slice(2));
-}
+};
 
 if (require.main === module) {
   main();
