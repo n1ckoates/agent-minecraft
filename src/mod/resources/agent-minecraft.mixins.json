@@ -1,6 +1,6 @@
 {
   "required": true,
-  "package": "dev.agentmc.mod.mixin",
+  "package": "com.nickoates.agentminecraft.mod.mixin",
   "compatibilityLevel": "JAVA_${jdk}",
   "client": ["MinecraftMixin", "MouseMixin", "SoundMixin", "ChatMixin", "ConnectionMixin"],
   "injectors": {"defaultRequire": 1}

@@ -59,7 +59,7 @@ func (s *session) preview(args []string) error {
 		return err
 	}
 	cp := strings.Join(append([]string{jar}, rt.Classpath...), string(os.PathListSeparator))
-	cmd := []string{java, "-Djava.awt.headless=true", "-Dlog4j2.configurationFile=classpath:mcpreview-logging.xml", "-cp", cp, "dev.mcpreview.Main"}
+	cmd := []string{java, "-Djava.awt.headless=true", "-Dlog4j2.configurationFile=classpath:mcpreview-logging.xml", "-cp", cp, "com.nickoates.agentminecraft.preview.Main"}
 	// Replace this process so signals, exit status and the original working directory survive.
 	return syscall.Exec(java, append(cmd, args...), os.Environ())
 }

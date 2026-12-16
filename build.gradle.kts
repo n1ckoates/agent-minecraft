@@ -2,7 +2,7 @@ import groovy.json.JsonSlurper
 
 plugins { java }
 
-group = "dev.agentmc"
+group = "com.nickoates.agentminecraft"
 repositories { mavenCentral() }
 val pinsFile = file("package.json")
 val pkg = JsonSlurper().parse(pinsFile) as Map<*, *>
