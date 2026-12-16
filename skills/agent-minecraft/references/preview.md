@@ -38,5 +38,3 @@ Read `views[]` and `failed` even on a nonzero exit. Inspect the labelled sheet, 
 - Report what was rendered offline. The CPU scene includes saved block and item displays, paintings and frames from world saves or structure NBT. It omits living entities, text displays, weather and most block entity details. Poses and lighting are approximate. Pack checks cover metadata, model and texture chains, item definitions, blockstates, sounds, animation metadata and post effects. Read `check.warnings` too. Use a real client for interactions, actual visibility, animation timing or final rendering confirmation.
 
 The installer shares verified Minecraft files with the official launcher. For experiments or conflicts, set `MINECRAFT_HOME` to an absolute scratch directory. Leave personal launcher files alone.
-
-If the target release differs, check the consuming project’s requirements before updating the tool. Follow the tool’s README for release upgrades and manual smoke checks.

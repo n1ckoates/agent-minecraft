@@ -37,7 +37,7 @@ export default function Home() {
                 </a>
               </li>
               <li>
-                <a href={`${repository}/blob/main/docs/preview.md`}>
+                <a href={`${repository}#build-and-asset-previews`}>
                   <h2>Build and asset previews</h2>
                   <p>
                     Render worlds, blocks, items, and textures without launching the
@@ -47,7 +47,7 @@ export default function Home() {
                 </a>
               </li>
               <li>
-                <a href={`${repository}/blob/main/skills/agent-minecraft/SKILL.md`}>
+                <a href={`${repository}#for-coding-agents`}>
                   <h2>Agent skill</h2>
                   <p>
                     Teach your agent to test a local server and compare screenshots
