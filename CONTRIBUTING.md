@@ -37,7 +37,7 @@ AGENT_MINECRAFT_BIN="$PWD/../build/install/agent-minecraft/bin/agent-minecraft" 
 
 - Go manages the launcher cache and starts Java. Use the installer’s ordered classpath. Globbing JARs can mix Minecraft versions.
 - Java handles tick scheduling and observations. Give each session a private socket and game directory. Keep fixtures and tool state outside the cache.
-- Go parses CLI syntax and sends typed requests. Java checks values against game rules. Requests carry a protocol version `v`, and the CLI and client must come from the same release. Never resend a request after connecting. [protocol-cases.json](java/mod/src/test/resources/protocol-cases.json) holds the cases both test suites check.
+- Go parses CLI syntax and sends typed requests. Java checks values against game rules. Each top-level request carries a protocol version `v`. The client rejects unsupported versions. Never resend a request after connecting. [protocol-cases.json](java/mod/src/test/resources/protocol-cases.json) holds the cases both test suites check.
 - Previews run independently of live sessions. Distinguish approximate models from Minecraft shader output.
 - Leave filtering and aggregation to shell tools and project-specific scenarios to consuming projects.
 
