@@ -17,6 +17,7 @@ import (
 
 	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/assets"
 	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/item"
+	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/pictures"
 	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/saves"
 	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/world"
 )
@@ -109,7 +110,7 @@ func install(t *testing.T) *fake {
 				os.WriteFile(base+".rgba", make([]byte, size), 0o600)
 				os.WriteFile(base+".depth", make([]byte, size), 0o600)
 			}
-			return writePNG(output, solid(v.Width, v.Height, color.RGBA{200, 100, 50, 255}))
+			return pictures.WritePNG(output, solid(v.Width, v.Height, color.RGBA{200, 100, 50, 255}))
 		},
 		item: func(_ *assets.Assets, id string, raw bool, view string, w, h int, yaw, pitch, cooldown float64, flag bool) (image.Image, error) {
 			f.items = append(f.items, fmt.Sprintf("%v %v %v %v %v %v %v %v %v", id, raw, view, w, h, yaw, pitch, cooldown, flag))
@@ -135,7 +136,7 @@ func effect(t *testing.T, calls *[]string) Effect {
 		}
 		*calls = append(*calls, fmt.Sprint(backend, " ", chain, " ", ticks, " ", start))
 		for _, tick := range ticks {
-			if err := writePNG(filepath.Join(folder, strconv.Itoa(tick)+".png"), solid(w, h, color.RGBA{10, 20, 30, 255})); err != nil {
+			if err := pictures.WritePNG(filepath.Join(folder, strconv.Itoa(tick)+".png"), solid(w, h, color.RGBA{10, 20, 30, 255})); err != nil {
 				return nil, err
 			}
 		}
@@ -145,7 +146,7 @@ func effect(t *testing.T, calls *[]string) Effect {
 
 func size(t *testing.T, path string) (int, int) {
 	t.Helper()
-	img, err := readImage(path)
+	img, err := pictures.ReadImage(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -611,12 +612,12 @@ func TestJavaNumbers(t *testing.T) {
 func TestContactSheetFailedTile(t *testing.T) {
 	dir := t.TempDir()
 	big := filepath.Join(dir, "big.png")
-	writePNG(big, solid(840, 300, color.RGBA{255, 0, 0, 255}))
+	pictures.WritePNG(big, solid(840, 300, color.RGBA{255, 0, 0, 255}))
 	out := filepath.Join(dir, "sheet.png")
 	if err := contactSheet([]string{"big", "a-very-long-name-that-will-not-fit-at-all-in-the-cell", "c"}, []string{big, "", ""}, out); err != nil {
 		t.Fatal(err)
 	}
-	img, err := readImage(out)
+	img, err := pictures.ReadImage(out)
 	if err != nil {
 		t.Fatal(err)
 	}

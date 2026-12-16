@@ -1,4 +1,4 @@
-package preview
+package pictures
 
 import (
 	"bytes"
@@ -60,7 +60,7 @@ func TestTextureKeepsStraightAlphaAndCropsFrames(t *testing.T) {
 	if _, err := Texture(image.NewNRGBA(image.Rect(0, 0, 3, 4)), 1, 0); err == nil {
 		t.Fatal("accepted a strip that isn't whole squares")
 	}
-	if _, err := Texture(image.NewNRGBA(image.Rect(0, 0, 128, 128)), 128, -1); err != errSize {
+	if _, err := Texture(image.NewNRGBA(image.Rect(0, 0, 128, 128)), 128, -1); err != ErrSize {
 		t.Fatal("allowed an oversized result", err)
 	}
 }
@@ -96,7 +96,7 @@ func TestReadImageRejectsHugeHeadersBeforeDecoding(t *testing.T) {
 	png.Encode(&buf, image.NewGray(image.Rect(0, 0, 9000, 1)))
 	path := filepath.Join(t.TempDir(), "wide.png")
 	os.WriteFile(path, buf.Bytes()[:33], 0o644)
-	if _, err := ReadImage(path); err != errSize {
+	if _, err := ReadImage(path); err != ErrSize {
 		t.Fatal("expected a size error", err)
 	}
 }

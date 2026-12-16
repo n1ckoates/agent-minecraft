@@ -13,6 +13,7 @@ import (
 
 	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/assets"
 	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/item"
+	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/pictures"
 	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/saves"
 	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/world"
 )
@@ -345,7 +346,7 @@ func parseSize(e jsonValue, where string) ([2]int, error) {
 	if !ok1 || !ok2 {
 		return [2]int{}, bad
 	}
-	if err := checkSize(w, h); err != nil {
+	if err := pictures.CheckSize(w, h); err != nil {
 		return [2]int{}, fmt.Errorf("%s: %v", where, err)
 	}
 	return [2]int{w, h}, nil
@@ -607,7 +608,7 @@ func renderViews(source string, shots []shot, out string, sheet bool, pack, scra
 	}
 
 	views := make([]any, len(shots))
-	pictures := make([]string, len(shots))
+	paths := make([]string, len(shots))
 	rendered := false
 	for i, s := range shots {
 		entry, ok := done[i]
@@ -619,7 +620,7 @@ func renderViews(source string, shots []shot, out string, sheet bool, pack, scra
 			entry = map[string]any{"name": s.name, "error": message}
 			fmt.Fprintf(stderr, "preview: batch: %s failed: %s\n", s.name, message)
 		} else {
-			pictures[i] = entry["path"].(string)
+			paths[i] = entry["path"].(string)
 			rendered = true
 		}
 		views[i] = entry
@@ -631,7 +632,7 @@ func renderViews(source string, shots []shot, out string, sheet bool, pack, scra
 		for i, s := range shots {
 			names[i] = s.name
 		}
-		if err := contactSheet(names, pictures, file); err != nil {
+		if err := contactSheet(names, paths, file); err != nil {
 			return nil, err
 		}
 		result["sheet"] = file
@@ -691,7 +692,7 @@ func shoot(scene *world.Scene, s shot, out, folder string, effect func(folder, c
 		entry["effects"] = info["effects"]
 		entry["ticks"] = s.ticks
 	}
-	img, err := readImage(picture)
+	img, err := pictures.ReadImage(picture)
 	if err != nil {
 		return nil, err
 	}

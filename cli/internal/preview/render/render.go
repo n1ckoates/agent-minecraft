@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/png"
 	"io"
 	"math"
 	"os"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/assets"
 	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/item"
+	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/pictures"
 	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/saves"
 	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/world"
 )
@@ -281,7 +281,7 @@ func (c *command) single(name string, a *assets.Assets, pack, scratch string) (m
 		}
 		b := img.Bounds()
 		w, h = b.Dx(), b.Dy()
-		if err := writePNG(picture, img); err != nil {
+		if err := pictures.WritePNG(picture, img); err != nil {
 			return nil, err
 		}
 	}
@@ -325,7 +325,7 @@ func (c *command) single(name string, a *assets.Assets, pack, scratch string) (m
 	if err := c.noExtra(); err != nil {
 		return nil, err
 	}
-	img, err := readImage(picture)
+	img, err := pictures.ReadImage(picture)
 	if err != nil {
 		return nil, err
 	}
@@ -526,7 +526,7 @@ func (c *command) size(fallback string) ([2]int, error) {
 	if err != nil {
 		return [2]int{}, err
 	}
-	if err := checkSize(w, h); err != nil {
+	if err := pictures.CheckSize(w, h); err != nil {
 		return [2]int{}, err
 	}
 	return [2]int{w, h}, nil
@@ -662,16 +662,4 @@ func javaDouble(v float64) string {
 	}
 	e, _ := strconv.Atoi(exp)
 	return mantissa + "E" + strconv.Itoa(e)
-}
-
-func writePNG(path string, img image.Image) error {
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	if err := png.Encode(f, img); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
 }

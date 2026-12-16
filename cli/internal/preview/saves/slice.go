@@ -6,14 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/png"
 	"math"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/assets"
+	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/pictures"
 	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/world"
 )
 
@@ -214,14 +213,7 @@ func slice(args []string, worker Worker, bake bakeFunc) (map[string]any, error) 
 	p := &plan{baked: baked, states: byID, cells: cells, absent: absentColumns, box: b, y: y,
 		layers: layers, scale: scale, w: w, d: d}
 	img := p.draw(depth)
-	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
-		return nil, err
-	}
-	var encoded bytes.Buffer
-	if err := png.Encode(&encoded, img); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(out, encoded.Bytes(), 0o644); err != nil {
+	if err := pictures.WritePNG(out, img); err != nil {
 		return nil, err
 	}
 
@@ -551,7 +543,7 @@ func (p *plan) frame(plot []int, pw, ph, depth int) *image.RGBA {
 	// Wrap the legend to the plot's width.
 	places := make([][2]int, len(legend))
 	for i, lx, row := 0, marginLeft, 0; i < len(legend); i++ {
-		itemWidth := 16 + textWidth(legend[i].label) + 14
+		itemWidth := 16 + pictures.TextWidth(legend[i].label) + 14
 		if lx > marginLeft && lx+itemWidth > width-margin {
 			lx = marginLeft
 			row++
@@ -571,26 +563,26 @@ func (p *plan) frame(plot []int, pw, ph, depth int) *image.RGBA {
 	b := p.box
 	c.text(fmt.Sprintf("Y %d   X %d…%d   Z %d…%d   N ↑", p.y, b.x0, b.x1, b.z0, b.z1), 6, 16, ink, true)
 	step := 1
-	for step*p.scale < max(textWidth("-0000")+6, 18) {
+	for step*p.scale < max(pictures.TextWidth("-0000")+6, 18) {
 		step *= 2
 	}
 	for x := ceilDiv(b.x0, step) * step; x <= b.x1; x += step {
 		s := fmt.Sprint(x)
 		cxp := marginLeft + (x-b.x0)*p.scale + p.scale/2
-		c.text(s, cxp-textWidth(s)/2, marginTop-7, ink, false)
+		c.text(s, cxp-pictures.TextWidth(s)/2, marginTop-7, ink, false)
 		c.fill(cxp, marginTop-4, 1, 4, ink)
 	}
 	zstep := 1
-	for zstep*p.scale < lineHeight+2 {
+	for zstep*p.scale < pictures.LineHeight+2 {
 		zstep *= 2
 	}
 	for z := ceilDiv(b.z0, zstep) * zstep; z <= b.z1; z += zstep {
 		s := fmt.Sprint(z)
 		czp := marginTop + (z-b.z0)*p.scale + p.scale/2
-		c.text(s, marginLeft-6-textWidth(s), czp+glyphAscent/2-1, ink, false)
+		c.text(s, marginLeft-6-pictures.TextWidth(s), czp+pictures.Ascent/2-1, ink, false)
 		c.fill(marginLeft-4, czp, 4, 1, ink)
 	}
-	c.text("x →", marginLeft+pw-textWidth("x →"), 30, ink, false)
+	c.text("x →", marginLeft+pw-pictures.TextWidth("x →"), 30, ink, false)
 	c.text("z ↓", 6, 30, ink, false)
 	for i, e := range legend {
 		x, y := places[i][0], marginTop+ph+margin+places[i][1]*17

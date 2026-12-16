@@ -1,4 +1,4 @@
-package saves
+package pictures
 
 import (
 	"image"
@@ -9,9 +9,9 @@ import (
 // A small 5x7 bitmap font for plan labels. Rows run top to bottom from seven rows above the
 // baseline; glyphs with descenders have two more rows below it.
 const (
-	glyphAscent  = 7
+	Ascent       = 7
 	glyphAdvance = 6
-	lineHeight   = 11
+	LineHeight   = 11
 )
 
 var glyphSource = map[rune]string{
@@ -108,36 +108,12 @@ var glyphs = func() map[rune][]string {
 
 var unknownGlyph = strings.Fields("##### #...# #...# #...# #...# #...# #####")
 
-func textWidth(s string) int {
+func TextWidth(s string) int {
 	return len([]rune(s)) * glyphAdvance
 }
 
-// canvas draws opaque pixels, clipped to the image.
-type canvas struct{ img *image.RGBA }
-
-func (c *canvas) set(x, y, rgb int) {
-	if image.Pt(x, y).In(c.img.Rect) {
-		c.img.SetRGBA(x, y, color.RGBA{uint8(rgb >> 16), uint8(rgb >> 8), uint8(rgb), 255})
-	}
-}
-
-func (c *canvas) fill(x, y, w, h, rgb int) {
-	for j := y; j < y+h; j++ {
-		for i := x; i < x+w; i++ {
-			c.set(i, j, rgb)
-		}
-	}
-}
-
-func (c *canvas) outline(x, y, w, h, rgb int) {
-	c.fill(x, y, w, 1, rgb)
-	c.fill(x, y+h-1, w, 1, rgb)
-	c.fill(x, y, 1, h, rgb)
-	c.fill(x+w-1, y, 1, h, rgb)
-}
-
-// text draws s with its baseline at y. Bold doubles each stroke one pixel to the right.
-func (c *canvas) text(s string, x, y, rgb int, bold bool) {
+// Text draws a label at its baseline, clipping to the image.
+func Text(dst *image.RGBA, x, y int, s string, ink color.RGBA, bold bool, scale int) {
 	for _, r := range s {
 		rows, ok := glyphs[r]
 		if !ok {
@@ -148,13 +124,18 @@ func (c *canvas) text(s string, x, y, rgb int, bold bool) {
 				if lit != '#' {
 					continue
 				}
-				c.set(x+i, y-glyphAscent+j, rgb)
-				if bold {
-					c.set(x+i+1, y-glyphAscent+j, rgb)
+				for dy := range scale {
+					for dx := range scale {
+						px, py := x+i*scale+dx, y+(j-Ascent)*scale+dy
+						dst.SetRGBA(px, py, ink)
+						if bold {
+							dst.SetRGBA(px+1, py, ink)
+						}
+					}
 				}
 			}
 		}
-		x += glyphAdvance
+		x += glyphAdvance * scale
 		if bold {
 			x++
 		}

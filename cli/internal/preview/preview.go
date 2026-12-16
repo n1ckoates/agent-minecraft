@@ -21,6 +21,7 @@ import (
 	"syscall"
 
 	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/assets"
+	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/pictures"
 )
 
 // Resolver supplies the verified vanilla client JAR. When Java is needed it also installs the
@@ -156,11 +157,11 @@ func (c *call) texture() error {
 	if err != nil {
 		return err
 	}
-	img, err := Texture(original, scale, frame)
+	img, err := pictures.Texture(original, scale, frame)
 	if err != nil {
 		return err
 	}
-	if err := WritePNG(dest, img); err != nil {
+	if err := pictures.WritePNG(dest, img); err != nil {
 		return err
 	}
 	c.out.Width, c.out.Height, c.out.Path = img.Rect.Dx(), img.Rect.Dy(), dest
@@ -171,7 +172,7 @@ func (c *call) texture() error {
 // layered over the client JAR.
 func (c *call) textureImage(source string) (*image.NRGBA, error) {
 	if strings.HasSuffix(source, ".png") {
-		return ReadImage(source)
+		return pictures.ReadImage(source)
 	}
 	if _, err := assets.ID(source); err != nil {
 		return nil, err
@@ -192,8 +193,8 @@ func (c *call) textureImage(source string) (*image.NRGBA, error) {
 	if data == nil {
 		return nil, fmt.Errorf("Missing texture: %s", source)
 	}
-	img, err := decode(bytes.NewReader(data))
-	if errors.Is(err, errSize) {
+	img, err := pictures.Decode(bytes.NewReader(data))
+	if errors.Is(err, pictures.ErrSize) {
 		return nil, err
 	} else if err != nil {
 		return nil, fmt.Errorf("Invalid texture: %s", source)
@@ -257,13 +258,13 @@ func (c *call) effect() error {
 	if err := c.noExtra(); err != nil {
 		return err
 	}
-	img, err := ReadImage(input)
+	img, err := pictures.ReadImage(input)
 	if err != nil {
 		return err
 	}
 	var changed *image.NRGBA
 	if switching {
-		if changed, err = ReadImage(change); err != nil {
+		if changed, err = pictures.ReadImage(change); err != nil {
 			return err
 		}
 		if changed.Rect.Size() != img.Rect.Size() {
@@ -273,19 +274,19 @@ func (c *call) effect() error {
 	w, h := img.Rect.Dx(), img.Rect.Dy()
 	return c.worker(backend, func(job *EffectJob) error {
 		job.Chain, job.Width, job.Height, job.Ticks, job.Start, job.Swap = strings.Join(ids, ","), w, h, ticks, start, swap
-		if err := WriteFlatScene(job.Dir, "input", img, meters); err != nil {
+		if err := pictures.WriteFlatScene(job.Dir, "input", img, meters); err != nil {
 			return err
 		}
 		if changed != nil {
-			return WriteFlatScene(job.Dir, "changed", changed, meters)
+			return pictures.WriteFlatScene(job.Dir, "changed", changed, meters)
 		}
 		return nil
 	}, func(job EffectJob, info EffectInfo) error {
-		picture, err := EffectPicture(job.Dir, ticks, w, h)
+		picture, err := pictures.EffectPicture(job.Dir, ticks, w, h)
 		if err != nil {
 			return err
 		}
-		if err := WritePNG(dest, picture); err != nil {
+		if err := pictures.WritePNG(dest, picture); err != nil {
 			return err
 		}
 		size := picture.Bounds().Size()

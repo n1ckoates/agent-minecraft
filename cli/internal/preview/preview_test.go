@@ -16,6 +16,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/pictures"
 )
 
 type harness struct {
@@ -74,7 +76,7 @@ func pngBytes(img image.Image) []byte {
 
 func readPNG(t *testing.T, path string) *image.NRGBA {
 	t.Helper()
-	img, err := ReadImage(path)
+	img, err := pictures.ReadImage(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,5 +281,22 @@ func TestReferenceAndCodecFailuresAreReportedTogether(t *testing.T) {
 	_, err := checkReferences(job, nil, errors.New("bad shader"))
 	if err == nil || !strings.Contains(err.Error(), "bad shader") || !strings.Contains(err.Error(), "demo:item/absent") {
 		t.Fatalf("combined check: %v", err)
+	}
+}
+
+func solid(w, h int, c color.NRGBA) *image.NRGBA {
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			img.SetNRGBA(x, y, c)
+		}
+	}
+	return img
+}
+
+func savePNG(t *testing.T, path string, img image.Image) {
+	t.Helper()
+	if err := pictures.WritePNG(path, img); err != nil {
+		t.Fatal(err)
 	}
 }
