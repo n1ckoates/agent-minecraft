@@ -82,9 +82,9 @@ func TestPrivateIPC(t *testing.T) {
 			return
 		}
 		defer c.Close()
-		var a []string
-		if json.NewDecoder(c).Decode(&a) != nil || len(a) != 3 || strings.Contains(a[2], dst) {
-			t.Error("unexpected wire", a)
+		var r request
+		if json.NewDecoder(c).Decode(&r) != nil || r.Op != "batch" || !r.Bail || len(r.Steps) != 3 || r.Steps[0].Op != "screenshot" || r.Steps[0].Path != "" {
+			t.Error("unexpected wire", r)
 			return
 		}
 		c.Write([]byte(`{"ok":false,"results":[{"file":"frame-2.png"},{"error":"invalid slot"}]}`))

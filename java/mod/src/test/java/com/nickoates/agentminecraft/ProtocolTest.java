@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 class ProtocolTest {
     /** The Go tests read the same cases. */
     @Test
-    void typedAndPositionalRequestsMatch() throws IOException {
+    void sharedRequestsDecode() throws IOException {
         JsonArray cases;
         try (var in = getClass().getResourceAsStream("/protocol-cases.json")) {
             cases =
@@ -25,8 +25,9 @@ class ProtocolTest {
             JsonObject typed = c.getAsJsonObject("request").deepCopy();
             typed.addProperty("v", Protocol.VERSION);
             Command command = Protocol.parse(typed.toString());
-            assertFalse(command instanceof Invalid, c.toString());
-            assertEquals(command, Protocol.parse(c.get("legacy").toString()), c.toString());
+            if (command instanceof Batch batch)
+                batch.steps().forEach(step -> assertFalse(step instanceof Invalid, c.toString()));
+            assertEquals(c.get("command").getAsString(), Protocol.describe(command), c.toString());
         }
     }
 
@@ -52,8 +53,9 @@ class ProtocolTest {
                         """));
         assertEquals(
                 new StartRecording("/tmp/a.mp4", 30, false),
-                parse("['record','start','/tmp/a.mp4','30','false']"));
-        assertEquals(new Events(-1, true), parse("['events','clear']"));
+                parse("{'v':2,'op':'record','action':'start','path':'/tmp/a.mp4','fps':'30'}"));
+        assertEquals(new Events(-1, true), parse("{'v':2,'op':'events','clear':true}"));
+        assertEquals(new Events(12, false), parse("{'v':2,'op':'events','since':'12'}"));
         assertEquals(
                 "wait chat hi --since 4", Protocol.describe(new WaitEvent("chat", "hi", 4L, true)));
     }
@@ -62,26 +64,36 @@ class ProtocolTest {
     void gameRulesFailWithTheClientMessages() {
         String[][] cases = {
             {"IllegalArgumentException: Expected 1 to 9", "{'v':2,'op':'slot','slot':'10'}"},
-            {"IllegalArgumentException: Expected 1 to 400", "['wait','ticks','401']"},
-            {"IllegalArgumentException: Expected 1 to 65535", "['connect','0']"},
+            {
+                "IllegalArgumentException: Expected 1 to 400",
+                "{'v':2,'op':'wait','condition':'ticks','ticks':'401'}"
+            },
+            {"IllegalArgumentException: Expected 1 to 65535", "{'v':2,'op':'connect','port':'0'}"},
             {
                 "IllegalArgumentException: Expected finite yaw and pitch in [-90,90]",
-                "['look',0,91]"
+                "{'v':2,'op':'look','yaw':'0','pitch':'91'}"
             },
             {
                 "IllegalArgumentException: Expected look-at X Y Z or look-at entity ID",
-                "['look-at','1','NaN','3']"
+                "{'v':2,'op':'look-at','at':['1','NaN','3']}"
             },
             {
                 "IllegalArgumentException: Negative radius",
-                "['wait','position',0,0,0,'--radius',-1]"
+                "{'v':2,'op':'wait','condition':'position','at':['0','0','0'],'radius':'-1'}"
             },
-            {"IllegalArgumentException: Negative event cursor", "['events','--since','-1']"},
-            {"NumberFormatException: For input string: \"x\"", "['slot','x']"},
-            {"IllegalArgumentException: Unknown action", "['fly']"},
-            {"IllegalArgumentException: Unknown wait condition: rain", "['wait','rain']"},
+            {
+                "IllegalArgumentException: Negative event cursor",
+                "{'v':2,'op':'events','since':'-1'}"
+            },
+            {"NumberFormatException: For input string: \"x\"", "{'v':2,'op':'slot','slot':'x'}"},
+            {"IllegalArgumentException: Unknown action", "{'v':2,'op':'fly'}"},
+            {
+                "IllegalArgumentException: Unknown wait condition: rain",
+                "{'v':2,'op':'wait','condition':'rain'}"
+            },
             {"IllegalArgumentException: Unsupported protocol version 3", "{'v':3,'op':'use'}"},
             {"IllegalArgumentException: Unsupported protocol version 0", "{'op':'use'}"},
+            {"IllegalArgumentException: Expected a typed request", "['slot','3']"},
         };
         for (String[] c : cases) {
             var error = assertThrows(RuntimeException.class, () -> parse(c[1]), c[1]);
@@ -89,30 +101,28 @@ class ProtocolTest {
         }
     }
 
-    /** Earlier steps still run when a later one is invalid, as with positional batches. */
+    /** Earlier steps still run when a later one is invalid. */
     @Test
     void invalidBatchStepsFailInPlace() {
-        for (String line :
-                List.of(
-                        "{'v':2,'op':'batch','steps':[{'op':'use'},{'op':'slot','slot':'0'},"
-                                + "{'op':'batch','steps':[]}]}",
-                        "['batch','false',"
-                                + "'[[\\'use\\'],[\\'slot\\',\\'0\\'],"
-                                + "[\\'batch\\',\\'true\\',\\'[]\\']]']")) {
-            var batch = assertInstanceOf(Batch.class, parse(line), line);
-            assertFalse(batch.bail());
-            assertEquals(new Use(), batch.steps().get(0));
+        String line =
+                "{'v':2,'op':'batch','steps':[{'op':'use'},{'op':'slot','slot':'0'},"
+                        + "{'op':'batch','steps':[]},['use']]}";
+        var batch = assertInstanceOf(Batch.class, parse(line));
+        assertFalse(batch.bail());
+        assertEquals(new Use(), batch.steps().get(0));
+        String[] errors = {
+            "java.lang.IllegalArgumentException: Expected 1 to 9",
+            "java.lang.IllegalArgumentException: Unknown action",
+            "java.lang.IllegalArgumentException: Expected a typed request"
+        };
+        for (int i = 0; i < errors.length; i++)
             assertEquals(
-                    "java.lang.IllegalArgumentException: Expected 1 to 9",
-                    assertInstanceOf(Invalid.class, batch.steps().get(1)).error().toString());
-            assertEquals(
-                    "java.lang.IllegalArgumentException: Unknown action",
-                    assertInstanceOf(Invalid.class, batch.steps().get(2)).error().toString());
-        }
+                    errors[i],
+                    assertInstanceOf(Invalid.class, batch.steps().get(i + 1)).error().toString());
     }
 
-    /** Single quotes stand for double quotes, and {@code \\'} for an escaped one. */
+    /** Single quotes stand for double quotes. */
     private static Command parse(String json) {
-        return Protocol.parse(json.replace("\\'", "\\\"").replace('\'', '"'));
+        return Protocol.parse(json.replace('\'', '"'));
     }
 }
