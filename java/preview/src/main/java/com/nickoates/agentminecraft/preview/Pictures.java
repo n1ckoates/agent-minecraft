@@ -3,13 +3,12 @@ package com.nickoates.agentminecraft.preview;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.*;
-import java.nio.*;
 import java.nio.file.*;
 import java.util.List;
 
 import javax.imageio.ImageIO;
 
-/** Small 2D operations shared by texture previews and post-effect inputs. */
+/** Image checks and tick contact sheets for world post effects. */
 final class Pictures {
     static BufferedImage image(Path file) throws IOException {
         BufferedImage image = ImageIO.read(file.toFile());
@@ -21,61 +20,6 @@ final class Pictures {
     static void checkSize(int w, int h) {
         if (w < 1 || h < 1 || w > 8192 || h > 8192 || (long) w * h > 16777216)
             throw new IllegalArgumentException("Image size exceeds 8192 per side or 16 megapixels");
-    }
-
-    static BufferedImage texture(Assets assets, String value, int scale, int frame)
-            throws IOException {
-        BufferedImage original;
-        if (value.endsWith(".png")) original = image(Path.of(value));
-        else {
-            byte[] data = assets.read("textures", value, ".png");
-            if (data == null) throw new IOException("Missing texture: " + value);
-            original = ImageIO.read(new ByteArrayInputStream(data));
-            if (original == null) throw new IOException("Invalid texture: " + value);
-        }
-        int w = original.getWidth(), h = original.getHeight();
-        checkSize(w, h);
-        if (frame >= 0) {
-            if (h % w != 0 || frame >= h / w)
-                throw new IOException("Frame outside vertical strip of " + w + "px squares");
-            original = original.getSubimage(0, w * frame, w, w);
-            h = w;
-        }
-        checkSize(w * scale, h * scale);
-        var result = new BufferedImage(w * scale, h * scale, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = result.createGraphics();
-        try {
-            g.setComposite(AlphaComposite.Src);
-            g.setRenderingHint(
-                    RenderingHints.KEY_INTERPOLATION,
-                    RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-            g.drawImage(original, 0, 0, w * scale, h * scale, null);
-        } finally {
-            g.dispose();
-        }
-        return result;
-    }
-
-    /** A flat image needs synthetic depth. Zero represents the sky in the reverse-Z buffer. */
-    static void scene(BufferedImage image, Path stem, double meters) throws IOException {
-        int w = image.getWidth(), h = image.getHeight();
-        byte[] row = new byte[w * 4];
-        var depth = ByteBuffer.allocate(row.length).order(ByteOrder.LITTLE_ENDIAN);
-        for (int i = 0; i < w; i++) depth.putFloat(meters == 0 ? 0 : (float) (0.05 / meters));
-        try (var color = new BufferedOutputStream(Files.newOutputStream(Path.of(stem + ".rgba")));
-                var z = new BufferedOutputStream(Files.newOutputStream(Path.of(stem + ".depth")))) {
-            for (int y = h - 1; y >= 0; y--) {
-                for (int x = 0; x < w; x++) {
-                    int pixel = image.getRGB(x, y);
-                    row[4 * x] = (byte) (pixel >> 16);
-                    row[4 * x + 1] = (byte) (pixel >> 8);
-                    row[4 * x + 2] = (byte) pixel;
-                    row[4 * x + 3] = (byte) (pixel >>> 24);
-                }
-                color.write(row);
-                z.write(depth.array());
-            }
-        }
     }
 
     static void sheet(Path folder, List<Integer> ticks, int w, int h, Path out) throws IOException {

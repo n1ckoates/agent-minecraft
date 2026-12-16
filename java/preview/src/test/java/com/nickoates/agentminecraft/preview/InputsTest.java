@@ -7,13 +7,10 @@ import net.minecraft.nbt.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.awt.image.BufferedImage;
 import java.io.*;
 import java.nio.file.*;
 import java.util.List;
 import java.util.zip.*;
-
-import javax.imageio.ImageIO;
 
 class InputsTest {
     @TempDir Path dir;
@@ -130,24 +127,6 @@ class InputsTest {
                             .toList();
             assertEquals(geometry.getFirst(), geometry.get(1));
             assertNotEquals(geometry.getFirst(), geometry.get(2));
-        }
-    }
-
-    @Test
-    void textureKeepsPixelsAndAlphaFromZipOverlay() throws Exception {
-        var pack = dir.resolve("pack.zip");
-        try (var zip = new ZipOutputStream(Files.newOutputStream(pack))) {
-            var img = new BufferedImage(2, 4, BufferedImage.TYPE_INT_ARGB);
-            img.setRGB(1, 2, 0x804080FF);
-            zip.putNextEntry(new ZipEntry("assets/minecraft/textures/block/stone.png"));
-            ImageIO.write(img, "png", zip);
-        }
-        try (var assets = new Assets(Main.CLIENT, pack)) {
-            var img = Pictures.texture(assets, "block/stone", 4, 1);
-            assertEquals(8, img.getWidth());
-            assertEquals(0x804080FF, img.getRGB(4, 3));
-            assertEquals(0, img.getRGB(3, 3));
-            assertThrows(IOException.class, () -> Pictures.texture(assets, "block/stone", 1, 2));
         }
     }
 

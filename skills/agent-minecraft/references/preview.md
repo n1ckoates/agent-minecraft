@@ -2,7 +2,7 @@
 
 Run `agent-minecraft preview --help` for flags. Write images to an ignored build directory outside the pack. Read warnings on stderr and inspect the PNG at the JSON result’s `path`.
 
-Choose the smallest preview that answers the question. Replace sample IDs, paths and coordinates with the project's own.
+Choose the smallest preview that answers the question. `texture` is the cheapest: it needs no Java, and a local PNG needs no Minecraft download. Replace sample IDs, paths and coordinates with the project's own.
 
 ```sh
 agent-minecraft preview texture block/stone build/pixels.png --scale 12

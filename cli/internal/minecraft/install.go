@@ -38,6 +38,8 @@ const (
 	// FullClient resolves everything needed to launch the client with Fabric,
 	// including game assets, natives and JVM arguments.
 	FullClient
+	// Resources resolves just the client JAR for native preview commands.
+	Resources
 )
 
 // Runtime describes a resolved installation. Launch MainClass with JVMArgs and
@@ -98,7 +100,10 @@ func (in Installer) install(ctx context.Context, client *http.Client, goos, arch
 		return Runtime{}, err
 	}
 	var profile profileJSON
-	if mode != Vanilla {
+	if mode == Resources {
+		game.Libraries = nil
+	}
+	if mode == ModCompile || mode == FullClient {
 		if profile, err = in.fabricProfile(ctx, client); err != nil {
 			return Runtime{}, err
 		}

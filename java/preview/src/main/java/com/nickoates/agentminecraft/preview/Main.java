@@ -71,42 +71,24 @@ public final class Main {
         result.addProperty("command", command);
         Path pack = options.containsKey("pack") ? path(options.remove("pack")) : null;
         if (pack != null && !Files.exists(pack)) throw new IOException("Missing pack: " + pack);
-        Path scratch = Files.createTempDirectory("agent-minecraft-preview-");
+        Path scratch = Files.createTempDirectory("mcpreview-");
+        // The Go CLI handles texture, effect and check.
         try (var assets = new Assets(CLIENT, pack)) {
-            if (command.equals("check")) {
-                require(0);
-                if (pack == null)
-                    throw new IllegalArgumentException("check needs --pack DIR_OR_ZIP");
-                String backend = backend();
-                noExtra();
-                result.add(
-                        "check",
-                        Effects.run(
-                                scratch, CLIENT, pack, backend, "check", 0, 0, List.of(), 0, -1));
-                return result;
-            }
             if (command.equals("world") && options.containsKey("views"))
                 return batch(assets, pack, scratch);
-            if (!List.of("world", "block", "texture", "model", "item", "effect").contains(command))
+            if (!List.of("world", "block", "model", "item").contains(command))
                 throw new IllegalArgumentException(HELP);
-            require(command.equals("world") ? 7 : command.equals("effect") ? 3 : 2);
+            require(command.equals("world") ? 7 : 2);
             String source = positional.getFirst();
-            boolean flat = command.equals("effect");
-            Path dest = path(positional.get(flat ? 2 : 1));
+            Path dest = path(positional.get(1));
             if (!dest.toString().endsWith(".png"))
                 throw new IOException("Specify a .png output file");
-            if ((flat || command.equals("texture") || command.equals("world"))
-                            && dest.equals(path(flat ? positional.get(1) : source))
-                    || flat
-                            && options.containsKey("switch")
-                            && dest.equals(path(options.get("switch")))
-                    || dest.equals(pack)) throw new IOException("Input and output must differ");
+            if (command.equals("world") && dest.equals(path(source)) || dest.equals(pack))
+                throw new IOException("Input and output must differ");
             String chain =
-                    flat
-                            ? source
-                            : command.equals("world") || command.equals("block")
-                                    ? options.remove("effects")
-                                    : null;
+                    command.equals("world") || command.equals("block")
+                            ? options.remove("effects")
+                            : null;
             Path picture = scratch.resolve("preview.png");
             int w, h;
             if (command.equals("world") || command.equals("block")) {
@@ -134,77 +116,39 @@ public final class Main {
                         picture,
                         chain == null ? null : scratch.resolve("input"));
             } else {
-                BufferedImage image;
-                if (flat) {
-                    image = Pictures.image(path(positional.get(1)));
-                    double distance = number("depth", 4, 0.05, 100000);
-                    Pictures.scene(image, scratch.resolve("input"), distance);
-                    if (options.containsKey("switch")) {
-                        BufferedImage changed = Pictures.image(path(options.get("switch")));
-                        if (changed.getWidth() != image.getWidth()
-                                || changed.getHeight() != image.getHeight())
-                            throw new IOException("Both frames must have the same dimensions");
-                        Pictures.scene(changed, scratch.resolve("changed"), distance);
-                    }
-                } else if (command.equals("texture")) {
-                    image =
-                            Pictures.texture(
-                                    assets,
-                                    source,
-                                    integer("scale", 1, 1, 128),
-                                    integer("frame", -1, 0, 8192));
-                } else {
-                    String view =
-                            choice(
-                                    "view",
-                                    "turntable",
-                                    "firstperson",
-                                    "thirdperson",
-                                    "head",
-                                    "gui");
-                    int[] size =
-                            size(
-                                    switch (view) {
-                                        case "firstperson" -> "960x540";
-                                        case "thirdperson" -> "480x640";
-                                        default -> "512x512";
-                                    });
-                    image =
-                            ItemRenderer.render(
-                                    assets,
-                                    Assets.id(source),
-                                    command.equals("model"),
-                                    view,
-                                    size[0],
-                                    size[1],
-                                    number("yaw", ItemRenderer.AUTO, -3600, 3600),
-                                    number("pitch", ItemRenderer.AUTO, -90, 90),
-                                    number("cooldown", 0, 0, 1),
-                                    options.remove("flag") != null);
-                }
+                String view = choice("view", "turntable", "firstperson", "thirdperson", "head", "gui");
+                int[] size =
+                        size(
+                                switch (view) {
+                                    case "firstperson" -> "960x540";
+                                    case "thirdperson" -> "480x640";
+                                    default -> "512x512";
+                                });
+                BufferedImage image =
+                        ItemRenderer.render(
+                                assets,
+                                Assets.id(source),
+                                command.equals("model"),
+                                view,
+                                size[0],
+                                size[1],
+                                number("yaw", ItemRenderer.AUTO, -3600, 3600),
+                                number("pitch", ItemRenderer.AUTO, -90, 90),
+                                number("cooldown", 0, 0, 1),
+                                options.remove("flag") != null);
                 w = image.getWidth();
                 h = image.getHeight();
-                if (!flat) ImageIO.write(image, "png", picture.toFile());
+                ImageIO.write(image, "png", picture.toFile());
             }
             if (chain != null) {
                 String ids =
                         String.join(
                                 ",", Arrays.stream(chain.split(",", -1)).map(Assets::id).toList());
-                int swap = -1;
-                if (flat && options.remove("switch") != null) {
-                    if (!options.containsKey("at"))
-                        throw new IllegalArgumentException("--switch requires --at TICK");
-                    swap = integer("at", 0, 0, 1200);
-                }
                 int start = integer("start", 100, 0, 10000000);
                 var ticks = ticks(options.remove("ticks"));
-                if (swap > ticks.getLast())
-                    throw new IllegalArgumentException(
-                            "--at must be within the requested timeline");
                 String backend = backend();
                 noExtra();
-                var info =
-                        Effects.run(scratch, CLIENT, pack, backend, ids, w, h, ticks, start, swap);
+                var info = Effects.run(scratch, CLIENT, pack, backend, ids, w, h, ticks, start);
                 result.addProperty("backend", backend);
                 result.add("effects", info.get("effects"));
                 result.add("ticks", new Gson().toJsonTree(ticks));
@@ -279,8 +223,7 @@ public final class Main {
                         states -> Baker.bake(assets, states),
                         (folder, ids, w, h, times) ->
                                 Effects.run(
-                                        folder, CLIENT, pack, backend, ids, w, h, times, start,
-                                        -1));
+                                        folder, CLIENT, pack, backend, ids, w, h, times, start));
         if (effects) result.addProperty("backend", backend);
         for (var entry : report.entrySet()) result.add(entry.getKey(), entry.getValue());
         return result;

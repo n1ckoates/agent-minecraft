@@ -205,7 +205,7 @@ func TestBakeErrors(t *testing.T) {
 	for state, want := range map[string]string{
 		"full[":   "cannot bake block state full[: Missing ]",
 		"full[a]": "cannot bake block state full[a]: expected property=value, not a",
-		"Upper":   "cannot bake block state Upper: invalid resource ID: Upper",
+		"Upper":   "cannot bake block state Upper: Invalid resource ID: Upper",
 		"broken":  "cannot bake block state broken: expected 3 numbers, not 2",
 		"junk":    "invalid JSON in blockstates/minecraft:junk: unexpected EOF",
 	} {

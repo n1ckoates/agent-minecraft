@@ -394,3 +394,16 @@ func zipPack(t *testing.T, dir, path string) {
 		t.Fatal(err)
 	}
 }
+
+// Native commands must work without a Java executable or extracted renderer.
+func TestNativePreview(t *testing.T) {
+	dir := workspace(t)
+	t.Setenv("PATH", t.TempDir())
+	cache := t.TempDir()
+	t.Setenv("MINECRAFT_HOME", cache)
+	source := filepath.Join("pack", "assets", "fixture", "textures", "item", "widget.png")
+	ok(t, dir, "preview", "texture", source, "local.png")
+	if files := files(t, cache); len(files) != 0 {
+		t.Fatalf("reading a local PNG populated the launcher cache: %v", files)
+	}
+}
