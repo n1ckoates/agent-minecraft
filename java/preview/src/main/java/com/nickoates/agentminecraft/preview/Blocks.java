@@ -22,14 +22,14 @@ final class Blocks {
      * size} is the stored X, Y, Z extent from the origin, or null for a TSV listing, where every
      * unlisted cell counts as air.
      */
-    record Coverage(boolean world, Map<Long, String> chunks, int[] size) {}
+    record Coverage(boolean world, Map<Long, String> chunks, List<Integer> size) {}
 
     private final Sink sink;
     private final Set<String> states = new LinkedHashSet<>();
     private final Map<Long, String> chunks = new HashMap<>();
     private final double lowX, highX, lowY, highY, lowZ, highZ, sectionLow, sectionHigh;
     private final int chunkX0, chunkX1, chunkZ0, chunkZ1;
-    private int[] size;
+    private List<Integer> size;
     private int count;
 
     private Blocks(Sink sink, double[] filter, double[] sections, int[] chunkRange) {
@@ -99,7 +99,7 @@ final class Blocks {
     }
 
     static long chunkKey(int chunkX, int chunkZ) {
-        return (long) chunkX << 32 | chunkZ & 0xFFFFFFFFL;
+        return (long) chunkX << 32 | (chunkZ & 0xFFFFFFFFL);
     }
 
     /** Returns true for saved world input. */
@@ -212,7 +212,7 @@ final class Blocks {
         var names = palette(list);
         var extent = root.getListOrEmpty("size");
         if (extent.size() == 3)
-            size = new int[] {extent.getIntOr(0, 0), extent.getIntOr(1, 0), extent.getIntOr(2, 0)};
+            size = List.of(extent.getIntOr(0, 0), extent.getIntOr(1, 0), extent.getIntOr(2, 0));
         for (Tag entry : root.getListOrEmpty("blocks")) {
             if (!(entry instanceof CompoundTag b)) throw new IOException("Invalid structure block");
             int index = b.getIntOr("state", -1);
@@ -227,14 +227,16 @@ final class Blocks {
         int w = root.getIntOr("Width", 0) & 65535,
                 h = root.getIntOr("Height", 0) & 65535,
                 d = root.getIntOr("Length", 0) & 65535;
-        var blocks = root.getCompound("Blocks").orElse(root);
+        // Sponge v3 nests palette and data in Blocks; v2 keeps them on the root as BlockData.
+        var nested = root.getCompound("Blocks");
+        var blocks = nested.orElse(root);
         var palette = blocks.getCompoundOrEmpty("Palette");
         Map<Integer, String> names = new HashMap<>();
         for (var state : palette.keySet()) names.put(palette.getIntOr(state, -1), state);
         var bytes =
-                blocks.getByteArray(blocks == root ? "BlockData" : "Data")
+                blocks.getByteArray(nested.isPresent() ? "Data" : "BlockData")
                         .orElseThrow(() -> new IOException("Expected Sponge v2/v3 block data"));
-        size = new int[] {w, h, d};
+        size = List.of(w, h, d);
         long volume = (long) w * h * d;
         if (volume < 1 || volume > bytes.length)
             throw new IOException("Invalid schematic dimensions");
@@ -285,7 +287,8 @@ final class Blocks {
         if (len < 0 || len > (loc & 255) * 4096 - 5 || start + 5 + len > region.length())
             throw new IOException("Invalid chunk size in " + file);
         RegionFileVersion version = RegionFileVersion.fromId(kind & 127);
-        if (version == null || version == RegionFileVersion.VERSION_CUSTOM)
+        // fromId returns one shared instance per id, so comparing ids matches the instance check.
+        if (version == null || version.getId() == RegionFileVersion.VERSION_CUSTOM.getId())
             throw new IOException("Unknown chunk compression " + kind);
         InputStream raw;
         if ((kind & 128) != 0)
@@ -360,7 +363,7 @@ final class Blocks {
         if (y + 15 < sectionLow || y > sectionHigh) return;
         var states = s.getCompoundOrEmpty("block_states");
         var names = palette(states.getListOrEmpty("palette"));
-        if (names.length == 0 || names.length == 1 && air(names[0])) return;
+        if (names.length == 0 || (names.length == 1 && air(names[0]))) return;
         int[] index = indices(states, names.length, x + "," + y + "," + z);
         byte[] lights = s.getByteArray("BlockLight").orElse(null);
         for (int i = 0; i < 4096; i++) {

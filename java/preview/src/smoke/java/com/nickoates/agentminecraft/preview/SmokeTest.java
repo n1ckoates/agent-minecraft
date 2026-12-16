@@ -158,7 +158,8 @@ public final class SmokeTest {
 
     /** Runs a render that must succeed, checks the reported path and size, and returns the PNG. */
     private BufferedImage render(String label, Path png, String... args) throws Exception {
-        Run r = last = run(args);
+        Run r = run(args);
+        last = r;
         check(label + " exits 0 with JSON", r.ok(), "exit " + r.exit + ": " + r.stderr);
         if (!r.ok()) return null;
         Path reported = r.json.has("path") ? Path.of(r.json.get("path").getAsString()) : png;

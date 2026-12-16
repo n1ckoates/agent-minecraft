@@ -2,6 +2,7 @@ package com.nickoates.agentminecraft.preview;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.nickoates.agentminecraft.preview.WorldEntities.Display;
 import com.nickoates.agentminecraft.preview.WorldEntities.Entity;
@@ -30,11 +31,11 @@ class WorldEntitiesTest {
         return new SaveWorker.Area(x, y, z, 32);
     }
 
-    private static double[] apply(double[] m, double x, double y, double z) {
+    private static double[] apply(List<Double> m, double x, double y, double z) {
         return new double[] {
-            m[0] * x + m[1] * y + m[2] * z + m[3],
-            m[4] * x + m[5] * y + m[6] * z + m[7],
-            m[8] * x + m[9] * y + m[10] * z + m[11]
+            m.get(0) * x + m.get(1) * y + m.get(2) * z + m.get(3),
+            m.get(4) * x + m.get(5) * y + m.get(6) * z + m.get(7),
+            m.get(8) * x + m.get(9) * y + m.get(10) * z + m.get(11)
         };
     }
 
@@ -96,7 +97,8 @@ class WorldEntitiesTest {
         assertEquals(new WorldEntities.Item("demo:camera", true), item.item());
         assertEquals("fixed", item.context());
         assertEquals(-1, item.light());
-        assertEquals(.5, item.transformation()[3], 1e-6, "sixteen numbers are row-major");
+        assertEquals(.5, item.transformation().get(3), 1e-6, "sixteen numbers are row-major");
+        assertEquals(found, WorldEntities.read(file, view(0, 2, 0)).entities(), "value equality");
 
         Painting painting = (Painting) found.get(2);
         assertEquals(3, painting.facing(), "2D facing 0 is south");
@@ -116,6 +118,13 @@ class WorldEntitiesTest {
         assertEquals(
                 "minecraft:oak_stairs[facing=east,half=top]", json.get("blockState").getAsString());
         assertEquals(16, json.getAsJsonArray("transformation").size());
+        // The same numbers the worker wrote when the matrix was a double array.
+        assertEquals(
+                new Gson()
+                        .toJson(
+                                WorldEntities.transformation(
+                                        snbt(BLOCK_DISPLAY).get("transformation"))),
+                json.get("transformation").toString());
         assertFalse(json.has("item"));
         JsonObject itemJson = SaveWorker.entity(item).getAsJsonObject("item");
         assertEquals("demo:camera", itemJson.get("model").getAsString());

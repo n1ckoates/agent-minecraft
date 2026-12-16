@@ -7,6 +7,7 @@ import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
@@ -54,12 +55,16 @@ final class WorldEntities {
             float yaw,
             float pitch,
             String billboard,
-            double[] transformation,
+            List<Double> transformation,
             int light,
             String blockState,
             Item item,
             String context)
-            implements Entity {}
+            implements Entity {
+        Display {
+            transformation = List.copyOf(transformation);
+        }
+    }
 
     /**
      * @param facing the direction its front looks, as 0..5 down, up, north, south, west, east
@@ -67,7 +72,8 @@ final class WorldEntities {
     record Painting(double x, double y, double z, String variant, int facing) implements Entity {}
 
     /**
-     * @param facing as for paintings; @param rotation 0..7 eighths of a turn
+     * @param facing as for paintings
+     * @param rotation 0..7 eighths of a turn
      */
     record Frame(
             double x,
@@ -168,7 +174,7 @@ final class WorldEntities {
                 String name = "r." + rx + "." + rz + ".mca";
                 if (single && !input.getFileName().toString().equals(name)) continue;
                 Path file = dir.resolve(name);
-                if (Files.isRegularFile(file)) regionFile(file, x0, x1, z0, z1);
+                if (Files.isRegularFile(file)) regionFile(file, rx, rz, x0, x1, z0, z1);
             }
     }
 
@@ -183,10 +189,10 @@ final class WorldEntities {
         return (int) Math.floor(coordinate / 16);
     }
 
-    private void regionFile(Path file, int x0, int x1, int z0, int z1) throws IOException {
+    /** Reads the chunks in range from {@code file}, the r.{@code rx}.{@code rz}.mca region. */
+    private void regionFile(Path file, int rx, int rz, int x0, int x1, int z0, int z1)
+            throws IOException {
         try (var region = new RandomAccessFile(file.toFile(), "r")) {
-            int rx = Integer.parseInt(file.getFileName().toString().split("\\.")[1]);
-            int rz = Integer.parseInt(file.getFileName().toString().split("\\.")[2]);
             for (int z = Math.max(z0, rz * 32); z <= Math.min(z1, rz * 32 + 31); z++)
                 for (int x = Math.max(x0, rx * 32); x <= Math.min(x1, rx * 32 + 31); x++) {
                     CompoundTag data = Blocks.chunk(region, file, x, z);
@@ -268,7 +274,7 @@ final class WorldEntities {
                 rotation.getFloatOr(0, 0),
                 rotation.getFloatOr(1, 0),
                 e.getStringOr("billboard", "fixed"),
-                transformation(e.get("transformation")),
+                Arrays.stream(transformation(e.get("transformation"))).boxed().toList(),
                 light,
                 state,
                 item,

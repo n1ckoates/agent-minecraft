@@ -170,7 +170,7 @@ public final class SaveWorker {
             }
         chunk.add("sections", sections);
         if (section == null) return result;
-        int i = (y & 15) << 8 | (z & 15) << 4 | x & 15;
+        int i = (y & 15) << 8 | (z & 15) << 4 | (x & 15);
         String[] names = Blocks.sectionPalette(section);
         if (names.length == 0)
             throw new IOException("Empty block palette in chunk " + cx + "," + cz);
