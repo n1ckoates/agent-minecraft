@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/pictures"
 )
 
 // fakeJava stands in for the EffectLab worker. It records its arguments and environment in
@@ -84,11 +86,11 @@ func TestRunEffectsReportsLogsAndTimeouts(t *testing.T) {
 	if log, _ := os.ReadFile(filepath.Join(ok.Dir, "worker.log")); !strings.Contains(string(log), "starting worker") {
 		t.Fatalf("log %q", log)
 	}
-	picture, err := EffectPicture(ok.Dir, ok.Ticks, 4, 2)
+	picture, err := pictures.EffectPicture(ok.Dir, ok.Ticks, 4, 2)
 	if err != nil || picture.Bounds().Dx() != 8 || picture.Bounds().Dy() != 2+28 {
 		t.Fatal("contact sheet", err)
 	}
-	if single, err := EffectPicture(ok.Dir, []int{3}, 4, 2); err != nil || single.Bounds().Dx() != 4 {
+	if single, err := pictures.EffectPicture(ok.Dir, []int{3}, 4, 2); err != nil || single.Bounds().Dx() != 4 {
 		t.Fatal("single frame", err)
 	}
 

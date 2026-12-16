@@ -1,4 +1,4 @@
-// The offline renderer behind `agent-minecraft preview`.
+// Minecraft save readers, registry defaults, codecs and GPU effects for the Go CLI.
 plugins { java }
 group = "com.nickoates.agentminecraft.preview"
 version = rootProject.version

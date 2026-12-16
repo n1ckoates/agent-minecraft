@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/n1ckoates/agent-minecraft/cli/internal/preview/pictures"
 )
 
 const (
@@ -91,7 +92,7 @@ func (j EffectJob) validate() error {
 	case j.Chain == CheckChain:
 		return nil
 	}
-	if err := CheckSize(j.Width, j.Height); err != nil {
+	if err := pictures.CheckSize(j.Width, j.Height); err != nil {
 		return err
 	}
 	if err := checkTicks(j.Ticks); err != nil {
@@ -178,23 +179,6 @@ func workerErrors(path string) []string {
 		picked = lines[max(0, len(lines)-12):]
 	}
 	return picked
-}
-
-// EffectPicture returns the worker's frame for a single tick, or a labelled contact sheet of
-// all ticks. Each frame must be w×h.
-func EffectPicture(dir string, ticks []int, w, h int) (image.Image, error) {
-	frames := make([]*image.NRGBA, len(ticks))
-	for i, tick := range ticks {
-		frame, err := ReadImage(filepath.Join(dir, strconv.Itoa(tick)+".png"))
-		if err != nil {
-			return nil, err
-		}
-		frames[i] = frame
-	}
-	if len(frames) == 1 {
-		return frames[0], nil
-	}
-	return ContactSheet(frames, ticks, w, h)
 }
 
 // ParseTicks reads up to 24 increasing ticks in 0..1200, such as "0,3,8,15".

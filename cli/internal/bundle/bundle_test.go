@@ -35,7 +35,7 @@ func TestBundle(t *testing.T) {
 		entry string
 	}{
 		"mod":     {ModJar, "fabric.mod.json"},
-		"preview": {PreviewJar, "com/nickoates/agentminecraft/preview/Main.class"},
+		"preview": {PreviewJar, "com/nickoates/agentminecraft/preview/SaveWorker.class"},
 	} {
 		jar, err := zip.NewReader(bytes.NewReader(want.data), int64(len(want.data)))
 		if err != nil {

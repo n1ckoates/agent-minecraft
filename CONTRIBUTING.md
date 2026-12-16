@@ -12,12 +12,12 @@ Relaunch clients after rebuilding. Test changed commands outside the checkout to
 ## Layout
 
 - `cli/` is one Go module. Its commands in `cmd/` are `agent-minecraft`, the Gradle classpath resolver `bootstrap`, and the live test harness `smoke`. The packages in `internal/` handle installation, sessions, previews, recording and release metadata.
-- `java/mod/` is the Fabric mod and `java/preview/` the offline renderer. Each is an ordinary Gradle project, `:mod` and `:preview`.
+- `java/mod/` is the Fabric mod and `java/preview/` contains the Minecraft workers for saves, codecs and GPU effects. Go owns offline rendering and command handling in `cli/internal/preview/`. Each is an ordinary Gradle project, `:mod` and `:preview`.
 - The root Gradle build resolves Minecraft for both Java projects, then writes `package.json` and their JARs to `cli/internal/bundle/`. These generated files are ignored. From `cli/`, `go build -tags embedded ./cmd/agent-minecraft` includes them. `installDist` puts that binary in `build/install/agent-minecraft/bin/`, and `./agent-minecraft` runs it.
 
 ## Integration tests
 
-`cli/integration` runs the installed CLI from temporary directories against a small fixture pack drawn in code. It checks offline previews of textures, blocks, items, models, worlds, view batches, `inspect`, `slice` and errors. Assertions cover JSON output, exit codes, stderr, output paths and pixels. Renders are compared with goldens in `cli/integration/testdata/golden`. The suite needs Java and the pinned Minecraft client, but no GPU, game client or server. Without `AGENT_MINECRAFT_BIN` the tests skip, so `go test ./...` stays offline. CI runs them after `installDist`.
+`cli/integration` runs the installed CLI from temporary directories against a small fixture pack drawn in code. It checks offline previews of textures, blocks, items, models, worlds, view batches, `inspect`, `slice` and errors. Assertions cover JSON output, exit codes, stderr, output paths and pixels. Renders are compared with goldens in `cli/integration/testdata/golden`. The suite uses the pinned client JAR and deliberately removes Java from the CLI’s PATH. Without `AGENT_MINECRAFT_BIN` the tests skip, so `go test ./...` stays offline. CI runs them after `installDist`.
 
 ```sh
 ./gradlew installDist
@@ -25,7 +25,7 @@ cd cli
 AGENT_MINECRAFT_BIN="$PWD/../build/install/agent-minecraft/bin/agent-minecraft" go test -count=1 ./integration
 ```
 
-After an intended rendering change, add `-update` to rewrite the goldens. Review the diff and the rendered PNGs before committing. Each golden is an 8×8 grid of average colours with a small tolerance for floating point differences between platforms. Labelled images such as contact sheets and slices use system fonts, so the tests check their plot cells and JSON instead.
+After an intended rendering change, add `-update` to rewrite the goldens. Review the diff and the rendered PNGs before committing. Each golden is an 8×8 grid of average colours with a small tolerance for floating point differences between platforms. Labelled images such as contact sheets and slices use built-in bitmap fonts, so the tests check their plot cells and JSON instead.
 
 Benchmarks time whole commands, including JVM startup. Compare runs on the same machine.
 

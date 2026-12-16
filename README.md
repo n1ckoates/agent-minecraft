@@ -17,7 +17,7 @@ npm install -g agent-minecraft
 
 `agent-minecraft` currently targets Minecraft: Java Edition 26.4. On first use, it downloads Minecraft if it isn't already installed.
 
-Java 25 is required, except for `preview texture`, and only macOS and Linux are supported.
+The CLI supports macOS and Linux. Install Java 25 for live clients, reading Minecraft saves and structures, pack validation and GPU effects.
 
 ## Quick start
 
@@ -187,7 +187,7 @@ agent-minecraft preview texture block/diamond_ore ore.png --scale 16
 
 Each render writes a PNG and prints its path and dimensions as JSON. Lighting and item poses are approximate. Use a [live session](#first-session) to verify the final appearance.
 
-`preview texture` runs without Java. Scaling a local PNG needs no Minecraft files at all, and a texture ID downloads only the Minecraft client JAR.
+Blocks, items, models, textures and TSV worlds render without Java. TSV inspection and floor plans also run natively. The CLI reads vanilla resources from the verified client JAR. Directory and ZIP packs use strict JSON and individual resource reads are limited to 64 MiB. Scaling a local PNG needs no Minecraft files at all, and a texture ID downloads only the Minecraft client JAR.
 
 <details>
 <summary>Camera positions and supported formats</summary>

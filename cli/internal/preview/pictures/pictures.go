@@ -1,4 +1,5 @@
-package preview
+// Package pictures handles image files, scaling, labels and contact sheets.
+package pictures
 
 import (
 	"bufio"
@@ -24,18 +25,18 @@ const (
 	maxPixels = 16 << 20
 )
 
-var errSize = errors.New("Image size exceeds 8192 per side or 16 megapixels")
+var ErrSize = errors.New("Image size exceeds 8192 per side or 16 megapixels")
 
 // CheckSize rejects images too large to render or upload to the GPU.
 func CheckSize(w, h int) error {
 	if w < 1 || h < 1 || w > maxSide || h > maxSide || w*h > maxPixels {
-		return errSize
+		return ErrSize
 	}
 	return nil
 }
 
-// decode reads the header first so an oversized image is rejected before its pixels are allocated.
-func decode(r io.ReadSeeker) (*image.NRGBA, error) {
+// Decode reads the header first so an oversized image is rejected before its pixels are allocated.
+func Decode(r io.ReadSeeker) (*image.NRGBA, error) {
 	config, _, err := image.DecodeConfig(bufio.NewReader(r))
 	if err != nil {
 		return nil, err
@@ -65,8 +66,8 @@ func ReadImage(path string) (*image.NRGBA, error) {
 	} else if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("Unreadable image: %s", path)
 	}
-	img, err := decode(f)
-	if errors.Is(err, errSize) {
+	img, err := Decode(f)
+	if errors.Is(err, ErrSize) {
 		return nil, err
 	} else if err != nil {
 		return nil, fmt.Errorf("Unreadable image: %s (%v)", path, err)
@@ -185,14 +186,14 @@ func ContactSheet(frames []*image.NRGBA, ticks []int, w, h int) (*image.RGBA, er
 	draw.Draw(sheet, sheet.Bounds(), image.NewUniform(color.RGBA{25, 26, 29, 255}), image.Point{}, draw.Src)
 	for i, frame := range frames {
 		x, y := i%columns*width, i/columns*(height+28)
-		scaleOver(sheet, image.Rect(x, y, x+width, y+height), frame)
-		label(sheet, x+9, y+height+19, "tick "+strconv.Itoa(ticks[i]))
+		ScaleOver(sheet, image.Rect(x, y, x+width, y+height), frame)
+		Text(sheet, x+9, y+height+19, "tick "+strconv.Itoa(ticks[i]), color.RGBA{255, 255, 255, 255}, false, 2)
 	}
 	return sheet, nil
 }
 
-// scaleOver draws src bilinearly resampled into the opaque rectangle r of dst, source over.
-func scaleOver(dst *image.RGBA, r image.Rectangle, src *image.NRGBA) {
+// ScaleOver draws src bilinearly resampled into the opaque rectangle r of dst, source over.
+func ScaleOver(dst *image.RGBA, r image.Rectangle, src *image.NRGBA) {
 	src = toNRGBA(src)
 	sw, sh := src.Bounds().Dx(), src.Bounds().Dy()
 	at := func(x, y int) [4]float64 {
@@ -222,41 +223,24 @@ func scaleOver(dst *image.RGBA, r image.Rectangle, src *image.NRGBA) {
 
 func lerp(a, b, t float64) float64 { return a + (b-a)*t }
 
-// glyphs is a 5×7 bitmap font covering contact sheet labels.
-var glyphs = map[rune][7]string{
-	'0': {"01110", "10001", "10011", "10101", "11001", "10001", "01110"},
-	'1': {"00100", "01100", "00100", "00100", "00100", "00100", "01110"},
-	'2': {"01110", "10001", "00001", "00010", "00100", "01000", "11111"},
-	'3': {"11110", "00001", "00001", "01110", "00001", "00001", "11110"},
-	'4': {"00010", "00110", "01010", "10010", "11111", "00010", "00010"},
-	'5': {"11111", "10000", "11110", "00001", "00001", "10001", "01110"},
-	'6': {"00110", "01000", "10000", "11110", "10001", "10001", "01110"},
-	'7': {"11111", "00001", "00010", "00100", "01000", "01000", "01000"},
-	'8': {"01110", "10001", "10001", "01110", "10001", "10001", "01110"},
-	'9': {"01110", "10001", "10001", "01111", "00001", "00010", "01100"},
-	't': {"01000", "01000", "11110", "01000", "01000", "01001", "00110"},
-	'i': {"00100", "00000", "01100", "00100", "00100", "00100", "01110"},
-	'c': {"00000", "00000", "01110", "10000", "10000", "10001", "01110"},
-	'k': {"10000", "10000", "10010", "10100", "11000", "10100", "10010"},
-}
-
-// label draws white text at twice the font size with its baseline at y.
-func label(dst *image.RGBA, x, y int, text string) {
-	const scale = 2
-	for _, r := range text {
-		if g, ok := glyphs[r]; ok {
-			for row, bits := range g {
-				for col, bit := range bits {
-					if bit == '1' {
-						px := x + col*scale
-						py := y - (7-row)*scale
-						draw.Draw(dst, image.Rect(px, py, px+scale, py+scale), image.White, image.Point{}, draw.Src)
-					}
-				}
-			}
+// EffectPicture returns the worker's frame for a single tick, or a labelled contact sheet of
+// all ticks. Each frame must be w×h.
+func EffectPicture(dir string, ticks []int, w, h int) (image.Image, error) {
+	frames := make([]*image.NRGBA, len(ticks))
+	for i, tick := range ticks {
+		frame, err := ReadImage(filepath.Join(dir, strconv.Itoa(tick)+".png"))
+		if err != nil {
+			return nil, err
 		}
-		x += 6 * scale
+		if frame.Bounds().Dx() != w || frame.Bounds().Dy() != h {
+			return nil, errors.New("effect frame has unexpected dimensions")
+		}
+		frames[i] = frame
 	}
+	if len(frames) == 1 {
+		return frames[0], nil
+	}
+	return ContactSheet(frames, ticks, w, h)
 }
 
 // EncodePNG returns the PNG encoding of img.

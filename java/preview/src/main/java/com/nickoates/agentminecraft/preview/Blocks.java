@@ -7,7 +7,10 @@ import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 
-/** Convert offline block sources into one read-only scene for the CPU renderer. */
+/**
+ * Reads blocks from structures, schematics, saved worlds and region files, strictly read-only.
+ * The Go preview asks for them through {@link SaveWorker}.
+ */
 final class Blocks {
     /** Receives each non-air block inside the requested bounds. */
     interface Sink {
@@ -46,7 +49,11 @@ final class Blocks {
         chunkZ1 = chunkRange[3];
     }
 
-    static List<String> read(Path source, Path target, WorldView view) throws IOException {
+    /**
+     * Writes the non-air blocks within {@code view.distance() + 1} of the eye on every axis to
+     * {@code target} as x, y, z, state and light rows, and returns their distinct states.
+     */
+    static List<String> read(Path source, Path target, SaveWorker.Area view) throws IOException {
         try (var out = Files.newBufferedWriter(target)) {
             double d = view.distance();
             Blocks b =
@@ -266,7 +273,7 @@ final class Blocks {
     }
 
     // Open region files strictly read-only. Minecraft's RegionFile constructor can write headers.
-    private static CompoundTag chunk(RandomAccessFile region, Path file, int x, int z)
+    static CompoundTag chunk(RandomAccessFile region, Path file, int x, int z)
             throws IOException {
         if (region.length() < 8192) return null;
         region.seek(4L * ((x & 31) + 32 * (z & 31)));
