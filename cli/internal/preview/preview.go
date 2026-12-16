@@ -19,9 +19,10 @@ import (
 
 // Options supplies what the renderer needs from the CLI.
 type Options struct {
-	Root     string                            // state directory, renderers are cached in Root/.runtime/renderers
-	Renderer []byte                            // the preview JAR, nil outside a Gradle build
-	Vanilla  func() (minecraft.Runtime, error) // resolves the vanilla classpath and client JAR
+	Root      string                            // state directory, renderers are cached in Root/.runtime/renderers
+	Renderer  []byte                            // the preview JAR, nil outside a Gradle build
+	Resources func() (minecraft.Runtime, error) // resolves only the client JAR
+	Vanilla   func() (minecraft.Runtime, error) // resolves the vanilla classpath and client JAR
 }
 
 // Share one immutable renderer per build, including across concurrent npx invocations.

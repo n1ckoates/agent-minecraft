@@ -85,7 +85,11 @@ func run(args []string) error {
 		if len(args) == 2 && args[1] == "--version" {
 			args = args[1:]
 		} else {
-			return preview.Run(args[1:], preview.Options{Root: root, Renderer: bundle.PreviewJar, Vanilla: install(minecraft.Vanilla)})
+			return preview.Run(args[1:], preview.Options{
+				Root: root, Renderer: bundle.PreviewJar,
+				Resources: install(minecraft.Resources),
+				Vanilla:   install(minecraft.Vanilla),
+			})
 		}
 	}
 	s := session.New(root, name, install(minecraft.FullClient), bundle.ModJar)

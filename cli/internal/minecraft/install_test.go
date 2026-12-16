@@ -52,9 +52,15 @@ func TestVanillaUsesOnlyVanillaFiles(t *testing.T) {
 	}
 	write(t, filepath.Join(shared, "versions", "1.0", "1.0.json"), game)
 	write(t, jar, "abc")
+	installer := Installer{Release: p, Launcher: shared, Private: local}
+	// Native renders need just the pinned JAR. The unavailable library must not be fetched.
+	resources, err := installer.Install(Resources)
+	if err != nil || !reflect.DeepEqual(resources.Classpath, []string{jar}) || resources.ClientJar != jar {
+		t.Fatalf("unexpected resource runtime %+v: %v", resources, err)
+	}
 	write(t, lib, "abc")
 	before := snapshotTree(t, shared)
-	rt, err := Installer{Release: p, Launcher: shared, Private: local}.Install(Vanilla)
+	rt, err := installer.Install(Vanilla)
 	if err != nil {
 		t.Fatal(err)
 	}
