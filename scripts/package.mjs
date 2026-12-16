@@ -62,14 +62,16 @@ export const platformName = (target) =>
 
 function pick(source, fields) {
   const out = {};
-  for (const field of fields)
+  for (const field of fields) {
     if (source[field] !== undefined) out[field] = source[field];
+  }
   return out;
 }
 
 export function checkSource(source) {
-  if (source.name !== NAME)
+  if (source.name !== NAME) {
     throw new Error(`package.json name must be ${NAME}, found ${source.name}`);
+  }
   if (
     typeof source.version !== "string" ||
     !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(source.version)
@@ -78,8 +80,9 @@ export function checkSource(source) {
       `package.json version must be an exact semver version, found ${source.version}`
     );
   }
-  if (!source.minecraft?.version)
+  if (!source.minecraft?.version) {
     throw new Error("package.json must declare minecraft.version");
+  }
   if (source.bin?.[NAME] !== `bin/${NAME}.cjs`) {
     throw new Error(`package.json bin must map ${NAME} to bin/${NAME}.cjs`);
   }
@@ -139,8 +142,9 @@ export function goEnv(target, base = process.env) {
     "CC",
     "CGO_CFLAGS",
     "CGO_LDFLAGS",
-  ])
+  ]) {
     delete env[key];
+  }
   return {
     ...env,
     CGO_ENABLED: "0",
@@ -194,7 +198,9 @@ async function exists(file) {
     await fs.lstat(file);
     return true;
   } catch (error) {
-    if (error.code === "ENOENT") return false;
+    if (error.code === "ENOENT") {
+      return false;
+    }
     throw error;
   }
 }
@@ -209,8 +215,9 @@ async function copyTree(from, to) {
     const entries = (await fs.readdir(from))
       .filter((name) => !SKIP_NAMES.has(name))
       .sort();
-    for (const name of entries)
+    for (const name of entries) {
       await copyTree(path.join(from, name), path.join(to, name));
+    }
   } else if (stat.isFile()) {
     await copyFile(from, to, stat.mode & 0o111 ? 0o755 : 0o644);
   } else {
@@ -238,18 +245,19 @@ async function sha256(file) {
 }
 
 export async function stage({
-  root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."),
+  root = path.resolve(import.meta.dirname, ".."),
   release = path.join(root, "build", "release"),
   cli = path.join(root, "cli"),
   build = goBuild,
   pack = npmPack,
 } = {}) {
   const source = JSON.parse(
-    await fs.readFile(path.join(root, "package.json"), "utf8")
+    await fs.readFile(path.join(root, "package.json"), "utf-8")
   );
   const manifest = rootManifest(source);
-  if (!(await exists(path.join(cli, "go.mod"))))
+  if (!(await exists(path.join(cli, "go.mod")))) {
     throw new Error(`${path.join(cli, "go.mod")} is missing`);
+  }
   const bundle = path.join(cli, "internal", "bundle");
   for (const name of BUNDLE) {
     if (!(await exists(path.join(bundle, name)))) {
@@ -260,7 +268,7 @@ export async function stage({
   }
   // The binary embeds this copy, so it must match what is being published.
   const embedded = JSON.parse(
-    await fs.readFile(path.join(bundle, "package.json"), "utf8")
+    await fs.readFile(path.join(bundle, "package.json"), "utf-8")
   );
   if (
     embedded.version !== source.version ||
@@ -271,8 +279,9 @@ export async function stage({
     );
   }
   for (const required of ["README.md", "skills", `bin/${NAME}.cjs`]) {
-    if (!(await exists(path.join(root, required))))
+    if (!(await exists(path.join(root, required)))) {
       throw new Error(`${path.join(root, required)} is missing`);
+    }
   }
 
   await fs.rm(release, { recursive: true, force: true });
@@ -280,8 +289,9 @@ export async function stage({
   const npmDir = path.join(release, "npm");
   const stageDir = path.join(release, "stage");
   const packDir = path.join(release, "pack");
-  for (const dir of [binDir, npmDir, stageDir, packDir])
+  for (const dir of [binDir, npmDir, stageDir, packDir]) {
     await fs.mkdir(dir, { recursive: true });
+  }
 
   // Native binaries. Builds run one at a time to keep logs and caches simple.
   const binaries = [];
@@ -315,12 +325,13 @@ export async function stage({
     0o755
   );
   await copyTree(path.join(root, "skills"), path.join(rootStage, "skills"));
-  if (license)
+  if (license) {
     await copyFile(
       path.join(root, license),
       path.join(rootStage, license),
       0o644
     );
+  }
 
   // Platform packages.
   const stages = [{ name: NAME, dir: rootStage }];
@@ -333,8 +344,9 @@ export async function stage({
       platformManifest(source, target)
     );
     await copyFile(file, path.join(dir, "bin", NAME), 0o755);
-    if (license)
+    if (license) {
       await copyFile(path.join(root, license), path.join(dir, license), 0o644);
+    }
     stages.push({ name, dir });
   }
 
@@ -373,10 +385,7 @@ async function main() {
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
 }
 
-if (
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   main().catch((error) => {
     process.stderr.write(
       `package: ${error.stderr?.toString().trim() || error.message}\n`

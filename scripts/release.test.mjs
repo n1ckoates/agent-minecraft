@@ -57,7 +57,9 @@ function fakeGithub({ tags = {}, releases = [] } = {}) {
     },
     async createTag(tag, sha) {
       gh.calls.push(["createTag", tag, sha]);
-      if (gh.tags[tag]) throw new Error("Reference already exists");
+      if (gh.tags[tag]) {
+        throw new Error("Reference already exists");
+      }
       gh.tags[tag] = sha;
     },
     async findRelease(tag) {
@@ -90,7 +92,7 @@ function fakeGithub({ tags = {}, releases = [] } = {}) {
       const fail = gh.failUploads.get(name);
       if (fail?.count > 0) {
         fail.count--;
-        if (fail.landed)
+        if (fail.landed) {
           target.assets.push({
             id: nextId++,
             name,
@@ -98,10 +100,12 @@ function fakeGithub({ tags = {}, releases = [] } = {}) {
             state: "uploaded",
             data: Buffer.from(data),
           });
+        }
         throw new Error("upload connection reset");
       }
-      if (target.assets.some((a) => a.name === name))
+      if (target.assets.some((a) => a.name === name)) {
         throw new Error(`422 ${name} already_exists`);
+      }
       const asset = {
         id: nextId++,
         name,
@@ -114,14 +118,17 @@ function fakeGithub({ tags = {}, releases = [] } = {}) {
       return asset;
     },
     async deleteAsset(id) {
-      for (const r of gh.releases)
+      for (const r of gh.releases) {
         r.assets = r.assets.filter((a) => a.id !== id);
+      }
       gh.calls.push(["delete", id]);
     },
     async downloadAsset(id) {
       for (const r of gh.releases) {
         const a = r.assets.find((x) => x.id === id);
-        if (a) return a.data;
+        if (a) {
+          return a.data;
+        }
       }
       throw new Error(`no asset ${id}`);
     },
@@ -144,9 +151,13 @@ function fakeNpm({ delay = 0, registry = {} } = {}) {
     script: [], // queued publish outcomes: 'ok' | Error | { accept: true, error }
     viewErrors: [],
     async integrity(name, version) {
-      if (npm.viewErrors.length) throw npm.viewErrors.shift();
+      if (npm.viewErrors.length) {
+        throw npm.viewErrors.shift();
+      }
       const entry = npm.registry[`${name}@${version}`];
-      if (!entry) return null;
+      if (!entry) {
+        return null;
+      }
       if (entry.polls > 0) {
         entry.polls--;
         return null;
@@ -162,7 +173,7 @@ function fakeNpm({ delay = 0, registry = {} } = {}) {
       npm.attempts.push(spec);
       const step = npm.script.shift() ?? "ok";
       const accept = () => {
-        if (npm.registry[spec])
+        if (npm.registry[spec]) {
           throw new NpmError(
             "E403 You cannot publish over the previously published versions",
             {
@@ -170,11 +181,16 @@ function fakeNpm({ delay = 0, registry = {} } = {}) {
               kind: "exists",
             }
           );
+        }
         npm.registry[spec] = { integrity: integrityOf(data), polls: npm.delay };
         npm.published.push(spec);
       };
-      if (step === "ok") return accept();
-      if (step.accept) accept();
+      if (step === "ok") {
+        return accept();
+      }
+      if (step.accept) {
+        accept();
+      }
       throw step.error ?? step;
     },
   };
@@ -219,10 +235,11 @@ async function buildRelease({ version = VERSION, seed = "a", mutate } = {}) {
   await fs.writeFile(path.join(dir, "bin", "SHA256SUMS"), sums);
   for (const pkg of layout.packages) {
     const manifest = { name: pkg.name, version, description: seed };
-    if (!pkg.native)
+    if (!pkg.native) {
       manifest.optionalDependencies = Object.fromEntries(
         layout.packages.filter((p) => p.native).map((p) => [p.name, version])
       );
+    }
     await mutate?.(pkg, manifest);
     await packTarball(
       path.join(dir, "npm", pkg.file),
@@ -254,7 +271,7 @@ function publishArgs(github, npm, workdir, extra = {}) {
     npm,
     manifest: MANIFEST,
     workdir,
-    timeoutMs: 60000,
+    timeoutMs: 60_000,
     log: quiet,
     sleep: noSleep,
     runId: "1",
@@ -447,14 +464,19 @@ test("GitHub client finds draft releases by tag, dereferences tags and retries r
       json: async () => body,
       text: async () => JSON.stringify(body),
     });
-    if (url.endsWith("/git/ref/tags/v0.2.0"))
+    if (url.endsWith("/git/ref/tags/v0.2.0")) {
       return json(200, { object: { type: "tag", sha: "tagobj" } });
-    if (url.endsWith("/git/tags/tagobj"))
+    }
+    if (url.endsWith("/git/tags/tagobj")) {
       return json(200, { object: { type: "commit", sha: "c0ffee" } });
-    if (url.endsWith("/git/ref/tags/v9.9.9"))
+    }
+    if (url.endsWith("/git/ref/tags/v9.9.9")) {
       return json(404, { message: "Not Found" });
+    }
     if (url.includes("/releases?")) {
-      if (flaky-- > 0) return json(502, {});
+      if (flaky-- > 0) {
+        return json(502, {});
+      }
       return json(200, [
         { id: 1, tag_name: "v0.1.0", draft: false },
         { id: 2, tag_name: "v0.2.0", draft: true },
@@ -542,7 +564,9 @@ test("verifyLocal rejects inconsistent builds", async () => {
 
   const wrongVersion = await buildRelease({
     mutate: (pkg, m) => {
-      if (pkg.native) m.version = "0.1.9";
+      if (pkg.native) {
+        m.version = "0.1.9";
+      }
     },
   });
   await assert.rejects(
@@ -552,8 +576,9 @@ test("verifyLocal rejects inconsistent builds", async () => {
 
   const loosePin = await buildRelease({
     mutate: (pkg, m) => {
-      if (!pkg.native)
+      if (!pkg.native) {
         m.optionalDependencies["@agent-minecraft/linux-x64"] = "^0.2.0";
+      }
     },
   });
   await assert.rejects(verifyLocal(loosePin, MANIFEST), /exactly 0\.2\.0/);
@@ -692,7 +717,9 @@ test("publish releases every platform package before the root", async () => {
   const integrity = npm.integrity.bind(npm);
   npm.integrity = async (name, version) => {
     const value = await integrity(name, version);
-    if (value) order.push(`visible ${name}`);
+    if (value) {
+      order.push(`visible ${name}`);
+    }
     return value;
   };
   const publishOne = npm.publish.bind(npm);
@@ -770,7 +797,9 @@ test("retrying during a scan only polls, including when a publish response was l
     await assert.rejects(publish(args), /isn't visible/);
     assert.equal(npm.attempts.length, 3);
   }
-  for (const entry of Object.values(npm.registry)) entry.polls = 0;
+  for (const entry of Object.values(npm.registry)) {
+    entry.polls = 0;
+  }
   await assert.rejects(publish(args), /isn't visible/);
   await assert.rejects(publish(args), /isn't visible/);
   assert.equal(npm.attempts.length, 4);
@@ -821,7 +850,9 @@ test("publish times out while a version is still pending, then resumes", async (
 
   // npm finished scanning.
   npm.delay = 0;
-  for (const entry of Object.values(npm.registry)) entry.polls = 0;
+  for (const entry of Object.values(npm.registry)) {
+    entry.polls = 0;
+  }
   await publish(args);
   assert.equal(npm.published.length, 4);
 });
@@ -907,7 +938,9 @@ test("GitHub client stages and downloads assets over HTTP", async () => {
   let id = 1;
   const server = http.createServer(async (req, res) => {
     const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
+    for await (const chunk of req) {
+      chunks.push(chunk);
+    }
     const body = Buffer.concat(chunks);
     const url = new URL(req.url, "http://x");
     const send = (status, value) => {
@@ -917,8 +950,9 @@ test("GitHub client stages and downloads assets over HTTP", async () => {
     assert.equal(req.headers.authorization, "Bearer secret");
     if (req.method === "POST" && url.pathname === "/repos/o/r/git/refs") {
       const { ref, sha } = JSON.parse(body);
-      if (state.refs[ref])
+      if (state.refs[ref]) {
         return send(422, { message: "Reference already exists" });
+      }
       state.refs[ref] = sha;
       return send(201, {});
     }
@@ -943,8 +977,9 @@ test("GitHub client stages and downloads assets over HTTP", async () => {
       state.releases.push(release);
       return send(201, release);
     }
-    if (req.method === "GET" && url.pathname === "/repos/o/r/releases")
+    if (req.method === "GET" && url.pathname === "/repos/o/r/releases") {
       return send(200, state.releases);
+    }
     if (req.method === "POST" && url.pathname.startsWith("/upload/")) {
       assert.equal(req.headers["content-type"], "application/octet-stream");
       const asset = {

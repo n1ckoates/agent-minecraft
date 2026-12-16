@@ -24,7 +24,7 @@ import {
 } from "./package.mjs";
 
 const run = promisify(execFile);
-const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repo = path.resolve(import.meta.dirname, "..");
 const launcherPath = path.join(repo, "bin", "agent-minecraft.cjs");
 const launcher = createRequire(import.meta.url)(launcherPath);
 const hostKey = `${process.platform}-${process.arch}`;
@@ -70,20 +70,23 @@ async function readTarball(file) {
   const entries = {};
   for (let offset = 0; offset + 512 <= tar.length;) {
     const header = tar.subarray(offset, offset + 512);
-    if (header.every((b) => b === 0)) break;
+    if (header.every((b) => b === 0)) {
+      break;
+    }
     const field = (start, length) =>
       header
         .subarray(start, start + length)
-        .toString("utf8")
+        .toString("utf-8")
         .replace(/\0.*$/s, "");
     const prefix = field(345, 155);
     const name = (prefix ? `${prefix}/` : "") + field(0, 100);
-    const size = parseInt(field(124, 12).trim() || "0", 8);
-    const mode = parseInt(field(100, 8).trim(), 8);
+    const size = Number.parseInt(field(124, 12).trim() || "0", 8);
+    const mode = Number.parseInt(field(100, 8).trim(), 8);
     const type = field(156, 1);
     const data = tar.subarray(offset + 512, offset + 512 + size);
-    if (type === "0" || type === "")
+    if (type === "0" || type === "") {
       entries[name] = { mode: mode & 0o777, data };
+    }
     offset += 512 + Math.ceil(size / 512) * 512;
   }
   return entries;
@@ -300,7 +303,7 @@ test("stage writes binaries, checksums and repeatable tarballs", async (t) => {
   }
   const sums = await fs.readFile(
     path.join(release, "bin", "SHA256SUMS"),
-    "utf8"
+    "utf-8"
   );
   const lines = sums.trim().split("\n");
   assert.equal(lines.length, 3);
@@ -383,7 +386,7 @@ test("stage writes binaries, checksums and repeatable tarballs", async (t) => {
   assert.equal(
     await fs.readFile(
       path.join(other, "build", "release", "bin", "SHA256SUMS"),
-      "utf8"
+      "utf-8"
     ),
     sums
   );
@@ -668,7 +671,7 @@ test(
       ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "cli"],
       {
         cwd: repo,
-        encoding: "utf8",
+        encoding: "utf-8",
       }
     );
     assert.equal(tracked.status, 0, tracked.stderr);

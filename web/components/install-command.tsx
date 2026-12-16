@@ -21,7 +21,9 @@ export default function InstallCommand() {
   const canCopy = clipboard && !blocked;
 
   useEffect(() => {
-    if (!message) return;
+    if (!message) {
+      return;
+    }
     const timer = setTimeout(() => setMessage(""), 2400);
     return () => clearTimeout(timer);
   }, [message]);
@@ -33,7 +35,9 @@ export default function InstallCommand() {
     } catch {
       // Let the user copy the command manually if clipboard access is blocked.
       setBlocked(true);
-      if (code.current) window.getSelection()?.selectAllChildren(code.current);
+      if (code.current) {
+        window.getSelection()?.selectAllChildren(code.current);
+      }
       setMessage("Copy the selected command");
     }
   }

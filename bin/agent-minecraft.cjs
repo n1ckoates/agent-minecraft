@@ -23,10 +23,10 @@ function platformPackage(key) {
 function readVersion() {
   try {
     return JSON.parse(
-      fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")
+      fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf-8")
     ).version;
   } catch {
-    return undefined;
+    return;
   }
 }
 
@@ -66,7 +66,7 @@ function resolveBinary({
   const dir = path.dirname(manifest);
   let installed;
   try {
-    installed = JSON.parse(fs.readFileSync(manifest, "utf8")).version;
+    installed = JSON.parse(fs.readFileSync(manifest, "utf-8")).version;
   } catch {
     installed = undefined;
   }
@@ -129,8 +129,9 @@ function run(binary, args) {
     process.exit(1);
   });
   child.on("exit", (code, signal) => {
-    for (const [name, handler] of handlers)
+    for (const [name, handler] of handlers) {
       process.removeListener(name, handler);
+    }
     if (signal) {
       // Die from the same signal so callers see the real termination reason.
       try {
@@ -149,14 +150,18 @@ function main() {
   try {
     binary = resolveBinary();
   } catch (error) {
-    if (!(error instanceof LaunchError)) throw error;
+    if (!(error instanceof LaunchError)) {
+      throw error;
+    }
     process.stderr.write(`${error.message}\n`);
     process.exit(1);
   }
   run(binary, process.argv.slice(2));
 }
 
-if (require.main === module) main();
+if (require.main === module) {
+  main();
+}
 
 module.exports = {
   SUPPORTED,
