@@ -1,0 +1,14 @@
+{
+  "width": 64,
+  "height": 48,
+  "grid": [
+    "9cc0ffff 9cc0ffff 9cbfffff 9cbfffff 9cbfffff 9cbfffff 9cc0ffff 9cc0ffff",
+    "a2c4ffff a2c3ffff a7b8b8ff a9b5a5ff a9b5a5ff a7b8b8ff a2c3ffff a2c4ffff",
+    "a8c9ffff a8c8ffff b4a848ff b79f18ff b79f18ff b4a848ff a8c8ffff a8c9ffff",
+    "b3d0ffff b3d0ffff b6a948ff b79f18ff b79f18ff b6a948ff b3d0ffff b3d0ffff",
+    "b4cdefff b4ccefff b6a845ff b79f18ff b79f18ff b6a845ff b4ccefff b4cdefff",
+    "9fb4cfff 9eb3ceff b2a33eff b79f18ff b79f18ff b2a33eff 9eb3ceff 9fb4cfff",
+    "8ea0b5ff 8da0b4ff 9a9f83ff 9d9e76ff 9d9e76ff 9a9f83ff 8da0b4ff 8ea0b5ff",
+    "8c9eb2ff 8c9eb2ff 8c9eb2ff 8c9eb2ff 8c9eb2ff 8c9eb2ff 8c9eb2ff 8c9eb2ff"
+  ]
+}

@@ -41,6 +41,12 @@ jobs:
         run: |
           go vet ./...
           GOOS=darwin go vet ./...
+      # Runs the installed CLI from temporary directories. See CONTRIBUTING.md.
+      - name: Integration tests
+        working-directory: cli
+        run: go test -count=1 -v ./integration
+        env:
+          AGENT_MINECRAFT_BIN: ${{ github.workspace }}/build/install/agent-minecraft/bin/agent-minecraft
       - run: node --test scripts/*.test.mjs
       - name: Check change files
         if: github.event_name != 'workflow_dispatch'

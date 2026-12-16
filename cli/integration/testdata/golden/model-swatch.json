@@ -1,0 +1,14 @@
+{
+  "width": 64,
+  "height": 64,
+  "grid": [
+    "4b4f58ff 525660ff 595c65ff 71535aff 86484dff 605861ff 525660ff 4b4f58ff",
+    "4f4e61ff 993942ff c12b2cff c82828ff c82828ff c22b2cff 8e4348ff 56535cff",
+    "3f4c72ff 273786ff 782f57ff bf2b2eff b23d3dff 9d5151ff 876666ff 626369ff",
+    "404d73ff 1c388dff 1c388dff 525d7fff 767676ff 767676ff 767676ff 62656bff",
+    "3f4d73ff 1c388dff 1c388dff 525d7fff 767676ff 767676ff 767676ff 61646aff",
+    "3d4b70ff 1c388dff 1c388dff 525d7fff 767676ff 767676ff 767676ff 5f6268ff",
+    "4b505dff 384876ff 1f3a8bff 525d7fff 767676ff 747475ff 6b6c6fff 54585fff",
+    "464a53ff 4c515aff 4d5362ff 52596dff 5a5e65ff 52565fff 4c515aff 464a53ff"
+  ]
+}

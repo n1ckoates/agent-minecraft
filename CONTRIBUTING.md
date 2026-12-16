@@ -9,6 +9,24 @@ Use Go 1.24+ and the JDK pinned in [package.json](package.json). Test and rebuil
 
 Relaunch clients after rebuilding. Test changed commands outside the checkout to catch relative path bugs.
 
+## Integration tests
+
+`cli/integration` runs the installed CLI from temporary directories against a small fixture pack drawn in code. It checks offline previews of textures, blocks, items, models, worlds, view batches, `inspect`, `slice` and errors. Assertions cover JSON output, exit codes, stderr, output paths and pixels. Renders are compared with goldens in `cli/integration/testdata/golden`. The suite needs Java and the pinned Minecraft client, but no GPU, game client or server. Without `AGENT_MINECRAFT_BIN` the tests skip, so `go test ./...` stays offline. CI runs them after `installDist`.
+
+```sh
+./gradlew installDist
+cd cli
+AGENT_MINECRAFT_BIN="$PWD/../build/install/agent-minecraft/bin/agent-minecraft" go test -count=1 ./integration
+```
+
+After an intended rendering change, add `-update` to rewrite the goldens. Review the diff and the rendered PNGs before committing. Each golden is an 8×8 grid of average colours with a small tolerance for floating point differences between platforms. Labelled images such as contact sheets and slices use system fonts, so the tests check their plot cells and JSON instead.
+
+Benchmarks time whole commands, including JVM startup. Compare runs on the same machine.
+
+```sh
+AGENT_MINECRAFT_BIN="$PWD/../build/install/agent-minecraft/bin/agent-minecraft" go test ./integration -run '^$' -bench . -benchtime 5x -count 3
+```
+
 ## Design
 
 - Go manages the launcher cache and starts Java. Use the installer’s ordered classpath. Globbing JARs can mix Minecraft versions.
