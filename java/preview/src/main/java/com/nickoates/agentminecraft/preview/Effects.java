@@ -9,7 +9,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
- * The GPU backend must own its JVM's main thread on macOS. Isolate game initialization and logs.
+ * Starts EffectLab for world and block renders. The GPU backend must own its JVM's main thread on
+ * macOS. Isolate game initialization and logs. Keep in step with the Go CLI's RunEffects, which
+ * launches the worker for flat effects and pack checks.
  */
 final class Effects {
     static JsonObject run(
@@ -21,8 +23,7 @@ final class Effects {
             int w,
             int h,
             List<Integer> ticks,
-            int start,
-            int swap)
+            int start)
             throws Exception {
         var args = new ArrayList<String>();
         args.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
@@ -42,7 +43,7 @@ final class Effects {
                         "" + h,
                         ticks.stream().map(Object::toString).collect(Collectors.joining(",")),
                         "" + start,
-                        "" + swap));
+                        "-1"));
         var process = new ProcessBuilder(args).directory(folder.toFile()).redirectErrorStream(true);
         process.environment().put("SDL_MAC_BACKGROUND_APP", "1");
         Path log = folder.resolve("worker.log");

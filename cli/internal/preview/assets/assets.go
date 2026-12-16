@@ -16,7 +16,7 @@ import (
 )
 
 // ErrInvalidID marks a resource ID that is not a lowercase namespaced path.
-var ErrInvalidID = errors.New("invalid resource ID")
+var ErrInvalidID = errors.New("Invalid resource ID")
 
 var idPattern = regexp.MustCompile(`^[a-z0-9_.-]+:[a-z0-9._/-]+$`)
 
