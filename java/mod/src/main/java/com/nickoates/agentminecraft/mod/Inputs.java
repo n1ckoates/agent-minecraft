@@ -4,17 +4,14 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
-
+import java.util.*;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
-
 import org.lwjgl.sdl.SDLKeyboard;
-
-import java.util.*;
 
 /**
  * Synthetic keyboard and mouse input delivered through the client's own KeyboardHandler and

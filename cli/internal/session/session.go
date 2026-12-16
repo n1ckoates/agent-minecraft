@@ -132,7 +132,7 @@ func (s *Session) launch(args []string) (object, error) {
 		return nil, err
 	}
 	if len(s.socket) >= 104 {
-		return nil, errors.New("Unix socket path too long, shorten AGENT_MINECRAFT_HOME or session name")
+		return nil, errors.New("the Unix socket path is too long, shorten AGENT_MINECRAFT_HOME or the session name")
 	}
 	if err = os.MkdirAll(s.dir, 0700); err != nil {
 		return nil, err

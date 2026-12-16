@@ -4,7 +4,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
-
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Hud;
@@ -36,13 +38,8 @@ import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.ReadOnlyScoreInfo;
 import net.minecraft.world.scores.ScoreHolder;
 import net.minecraft.world.scores.Scoreboard;
-
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
-
-import java.util.List;
-import java.util.Locale;
-import java.util.UUID;
 
 /** Camera, view, TAB, pack and block observations. Call only on the game thread. */
 final class WorldView {

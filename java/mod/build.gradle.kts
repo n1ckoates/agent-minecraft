@@ -1,13 +1,17 @@
 // The Fabric mod that runs inside each live client.
-plugins { java }
+plugins { id("agent-minecraft.error-prone") }
+
 group = "com.nickoates.agentminecraft"
+
 version = rootProject.version
+
 repositories { mavenCentral() }
+
 java.toolchain.languageVersion = JavaLanguageVersion.of(rootProject.extra["jdk"] as Int)
+
 // The installer's ordered classpath, Fabric Loader included. Nothing else joins it.
 val game = rootProject.extra["modGame"] as FileCollection
-@Suppress("UNCHECKED_CAST")
-val release = rootProject.extra["release"] as Map<String, Any>
+@Suppress("UNCHECKED_CAST") val release = rootProject.extra["release"] as Map<String, Any>
 val pinsFile = rootProject.file("package.json")
 
 dependencies {
@@ -19,15 +23,19 @@ dependencies {
 }
 
 sourceSets.main { compileClasspath += game }
+
 tasks.compileJava {
     inputs.file(pinsFile)
     dependsOn(":runtimeFiles")
     options.compilerArgs.add("-proc:none")
 }
+
 tasks.processResources {
     inputs.file(pinsFile)
     inputs.properties(release)
     filesMatching(listOf("fabric.mod.json", "agent-minecraft.mixins.json")) { expand(release) }
 }
+
 tasks.test { useJUnitPlatform() }
+
 tasks.jar { archiveFileName.set("agent-minecraft-mod.jar") }

@@ -1,11 +1,5 @@
 package com.nickoates.agentminecraft.preview;
 
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtAccounter;
-import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.Tag;
-
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
@@ -18,6 +12,11 @@ import java.util.Map;
 import java.util.StringJoiner;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
 
 /**
  * Reads the entities a still picture can show from a saved world or structure: block and item
@@ -321,12 +320,8 @@ final class WorldEntities {
         CompoundTag t = tag instanceof CompoundTag c ? c : new CompoundTag();
         double[] move = vector(t.get("translation"), 0), size = vector(t.get("scale"), 1);
         return multiply(
-                multiply(
-                        translate(move[0], move[1], move[2]),
-                        quaternion(t.get("left_rotation"))),
-                multiply(
-                        scale(size[0], size[1], size[2]),
-                        quaternion(t.get("right_rotation"))));
+                multiply(translate(move[0], move[1], move[2]), quaternion(t.get("left_rotation"))),
+                multiply(scale(size[0], size[1], size[2]), quaternion(t.get("right_rotation"))));
     }
 
     private static double[] vector(Tag tag, double fallback) {

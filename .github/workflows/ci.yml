@@ -35,14 +35,10 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup
-      - run: ./gradlew test installDist
-      - name: go vet
+      - run: ./gradlew check installDist
+      - name: Check embedded resources
         working-directory: cli
-        run: |
-          go vet ./...
-          GOOS=darwin go vet ./...
-          go vet -tags embedded ./...
-          go test -tags embedded ./internal/bundle
+        run: go test -tags embedded ./internal/bundle
       # Runs the installed CLI from temporary directories. See CONTRIBUTING.md.
       - name: Integration tests
         working-directory: cli

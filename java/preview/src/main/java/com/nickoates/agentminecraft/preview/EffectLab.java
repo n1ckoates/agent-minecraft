@@ -18,7 +18,19 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.opengl.GlBackend;
 import com.mojang.renderpearl.backend.vulkan.VulkanBackend;
 import com.mojang.serialization.JsonOps;
-
+import java.io.Reader;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.renderer.GlobalSettingsUniform;
@@ -47,20 +59,6 @@ import net.minecraft.server.packs.metadata.pack.PackMetadataSection;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.world.phys.Vec3;
-
-import java.io.Reader;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.file.FileSystems;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.TreeMap;
 
 /**
  * Isolated worker for the official 26.4 resource codecs, render backend and PostChain. Never starts
@@ -111,16 +109,14 @@ public final class EffectLab {
         if (check) {
             resources
                     .listResources("post_effect", k -> k.getPath().endsWith(".json"))
-                    .forEach(
-                            (id, res) -> {
-                                if (res.sourcePackId().equals("preview"))
-                                    ids.add(
-                                            id.getNamespace()
-                                                    + ":"
-                                                    + id.getPath()
-                                                            .substring(
-                                                                    12, id.getPath().length() - 5));
-                            });
+                    .forEach((id, res) -> {
+                        if (res.sourcePackId().equals("preview"))
+                            ids.add(
+                                    id.getNamespace()
+                                            + ":"
+                                            + id.getPath()
+                                                    .substring(12, id.getPath().length() - 5));
+                    });
         } else ids.addAll(List.of(args[3].split(",")));
         RenderSystem.initRenderThread();
         RenderSystem.initBackendSystem();
@@ -229,26 +225,43 @@ public final class EffectLab {
         if (!section.supportedFormats().isValueInRange(ours)) fail("pack does not support " + ours);
 
         net.minecraft.client.ClientBootstrap.bootstrap();
-        codec(overlay, "items", ".json", (id, json) -> {
-            ClientItem.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
-            items++;
-        });
-        codec(overlay, "models", ".json", (id, json) -> {
-            CuboidModel.fromStream(new java.io.StringReader(json.toString()));
-            models++;
-        });
-        codec(overlay, "blockstates", ".json", (id, json) ->
-                BlockStateModelDispatcher.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
-        codec(overlay, "textures", ".png.mcmeta", (id, json) -> {
-            if (json.getAsJsonObject().has("animation"))
-                AnimationMetadataSection.CODEC
-                        .parse(JsonOps.INSTANCE, json.getAsJsonObject().get("animation"))
-                        .getOrThrow();
-        });
+        codec(
+                overlay,
+                "items",
+                ".json",
+                (id, json) -> {
+                    ClientItem.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+                    items++;
+                });
+        codec(
+                overlay,
+                "models",
+                ".json",
+                (id, json) -> {
+                    CuboidModel.fromStream(new java.io.StringReader(json.toString()));
+                    models++;
+                });
+        codec(
+                overlay,
+                "blockstates",
+                ".json",
+                (id, json) ->
+                        BlockStateModelDispatcher.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
+        codec(
+                overlay,
+                "textures",
+                ".png.mcmeta",
+                (id, json) -> {
+                    if (json.getAsJsonObject().has("animation"))
+                        AnimationMetadataSection.CODEC
+                                .parse(JsonOps.INSTANCE, json.getAsJsonObject().get("animation"))
+                                .getOrThrow();
+                });
         Gson sounds =
                 new GsonBuilder()
                         .registerTypeAdapter(
-                                SoundEventRegistration.class, new SoundEventRegistrationSerializer())
+                                SoundEventRegistration.class,
+                                new SoundEventRegistrationSerializer())
                         .create();
         for (String ns : namespaces) {
             var file = resources.getResource(Identifier.fromNamespaceAndPath(ns, "sounds.json"));
@@ -256,7 +269,7 @@ public final class EffectLab {
             try (Reader reader = file.get().openAsReader()) {
                 for (var e : JsonParser.parseReader(reader).getAsJsonObject().entrySet()) {
                     try {
-                        sounds.fromJson(e.getValue(), SoundEventRegistration.class);
+                        var _ = sounds.fromJson(e.getValue(), SoundEventRegistration.class);
                     } catch (RuntimeException x) {
                         fail(ns + ":sounds.json " + e.getKey() + ": " + x.getMessage());
                     }
@@ -272,11 +285,14 @@ public final class EffectLab {
     }
 
     /**
-     * Runs a client codec over each of the pack's own files in a folder. Lists the pack directly, as
-     * the resource manager hides {@code .mcmeta} files.
+     * Runs a client codec over each of the pack's own files in a folder. Lists the pack directly,
+     * as the resource manager hides {@code .mcmeta} files.
      */
     static void codec(
-            net.minecraft.server.packs.PackResources pack, String folder, String suffix, Parse parse) {
+            net.minecraft.server.packs.PackResources pack,
+            String folder,
+            String suffix,
+            Parse parse) {
         Map<String, net.minecraft.server.packs.resources.IoSupplier<java.io.InputStream>> found =
                 new TreeMap<>();
         for (String ns : pack.getNamespaces(PackType.CLIENT_RESOURCES))
@@ -287,19 +303,18 @@ public final class EffectLab {
                     (id, supplier) -> {
                         if (id.getPath().endsWith(suffix)) found.put(id.toString(), supplier);
                     });
-        found.forEach(
-                (id, supplier) -> {
-                    try (var in = supplier.get()) {
-                        parse.accept(
-                                Identifier.parse(id),
-                                JsonParser.parseString(
-                                        new String(
-                                                in.readAllBytes(),
-                                                java.nio.charset.StandardCharsets.UTF_8)));
-                    } catch (Exception e) {
-                        fail(id + ": " + e.getMessage());
-                    }
-                });
+        found.forEach((id, supplier) -> {
+            try (var in = supplier.get()) {
+                parse.accept(
+                        Identifier.parse(id),
+                        JsonParser.parseString(
+                                new String(
+                                        in.readAllBytes(),
+                                        java.nio.charset.StandardCharsets.UTF_8)));
+            } catch (Exception e) {
+                fail(id + ": " + e.getMessage());
+            }
+        });
     }
 
     static void fail(String message) {

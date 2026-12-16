@@ -336,7 +336,7 @@ func TestParseViewDefaults(t *testing.T) {
 	lib.id = javaID
 	defer func() { lib.id = old }()
 	base := world.View{Width: 800, Height: 500, FOV: 70, Samples: 3, Night: true, Brightness: 0.5, Distance: 48}
-	shots, err := parseViews([]byte(`[
+	_, err := parseViews([]byte(`[
 		{"name":"a","position":[1,2,3],"yaw":45,"pitch":-10},
 		{"name":"b","position":[1,2,3],"yaw":45,"pitch":-10,"feet":false,"size":"64x32","time":"day","fov":90,"samples":1,"brightness":1,"fullbright":true,"distance":16,"effects":["blur","x:y"],"ticks":"0,4"},
 		{"name":"c","position":[1,2,3],"yaw":45,"pitch":-10,"size":[10,20],"effects":null,"ticks":null}
@@ -344,7 +344,7 @@ func TestParseViewDefaults(t *testing.T) {
 	if err == nil {
 		t.Fatal("null ticks should fail when effects are cleared")
 	}
-	shots, err = parseViews([]byte(`[
+	shots, err := parseViews([]byte(`[
 		{"name":"a","position":[1,2,3],"yaw":45,"pitch":-10},
 		{"name":"b","position":[1,2,3],"yaw":45,"pitch":-10,"feet":false,"size":"64x32","time":"day","fov":90,"samples":1,"brightness":1,"fullbright":true,"distance":16,"effects":["blur","x:y"],"ticks":"0,4"},
 		{"name":"c","position":[1,2,3],"yaw":45,"pitch":-10,"size":[10,20],"effects":null}

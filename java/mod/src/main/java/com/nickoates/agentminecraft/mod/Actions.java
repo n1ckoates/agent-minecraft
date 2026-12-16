@@ -1,10 +1,12 @@
 package com.nickoates.agentminecraft.mod;
 
 import com.google.gson.*;
-
 import com.nickoates.agentminecraft.Protocol;
 import com.nickoates.agentminecraft.Protocol.*;
-
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -16,13 +18,7 @@ import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
-
 import org.lwjgl.sdl.SDLVideo;
-
-import java.nio.file.*;
-import java.util.*;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /** Runs single commands against the game. Called only from the game thread. */
 final class Actions {
@@ -306,19 +302,18 @@ final class Actions {
             Screenshot.takeScreenshot(
                     mc.gameRenderer.mainRenderTarget(),
                     image -> {
-                        Thread.startVirtualThread(
-                                () -> {
-                                    JsonObject row = new JsonObject();
-                                    row.addProperty("tick", frameTick);
-                                    try (image) {
-                                        Path file = Files.createTempFile(dir, "frame-", ".png");
-                                        image.writeToFile(file);
-                                        row.addProperty("file", file.getFileName().toString());
-                                    } catch (Exception e) {
-                                        row.addProperty("error", e.toString());
-                                    }
-                                    result.complete(row);
-                                });
+                        Thread.startVirtualThread(() -> {
+                            JsonObject row = new JsonObject();
+                            row.addProperty("tick", frameTick);
+                            try (image) {
+                                Path file = Files.createTempFile(dir, "frame-", ".png");
+                                image.writeToFile(file);
+                                row.addProperty("file", file.getFileName().toString());
+                            } catch (Exception e) {
+                                row.addProperty("error", e.toString());
+                            }
+                            result.complete(row);
+                        });
                     });
         } catch (RuntimeException e) {
             captures.decrementAndGet();

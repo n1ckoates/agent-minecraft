@@ -6,7 +6,9 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.mojang.authlib.GameProfile;
-
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.components.ChatComponent;
@@ -30,10 +32,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.phys.Vec3;
-
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
 
 /**
  * A JSON view of what the client currently knows. Call only on the game thread.
@@ -230,12 +228,10 @@ public final class Snapshot {
         addProfile(out, profile.partialProfile());
         profile.skinPatch()
                 .body()
-                .ifPresent(
-                        skin -> {
-                            if (!out.has("profile")) out.add("profile", new JsonObject());
-                            out.getAsJsonObject("profile")
-                                    .addProperty("skin", skin.id().toString());
-                        });
+                .ifPresent(skin -> {
+                    if (!out.has("profile")) out.add("profile", new JsonObject());
+                    out.getAsJsonObject("profile").addProperty("skin", skin.id().toString());
+                });
     }
 
     private static void addProfile(JsonObject out, GameProfile profile) {
@@ -280,7 +276,8 @@ public final class Snapshot {
     static JsonArray chat(ChatComponent chat) {
         JsonArray out = new JsonArray();
         // Vanilla keeps the newest message first.
-        if (chat == null || !(Access.CHAT_MESSAGES.get(chat) instanceof List<?> messages)) return out;
+        if (chat == null || !(Access.CHAT_MESSAGES.get(chat) instanceof List<?> messages))
+            return out;
         for (int i = Math.min(messages.size(), MAX_CHAT) - 1; i >= 0; i--) {
             if (messages.get(i) instanceof GuiMessage message) out.add(text(message.content()));
         }

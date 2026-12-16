@@ -3,7 +3,6 @@ package com.nickoates.agentminecraft;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 import com.google.gson.JsonObject;
-
 import java.io.*;
 import java.net.*;
 import java.nio.channels.*;

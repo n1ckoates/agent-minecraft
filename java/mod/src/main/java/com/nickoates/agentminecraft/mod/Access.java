@@ -1,10 +1,10 @@
 package com.nickoates.agentminecraft.mod;
 
 import com.google.common.hash.HashCode;
-
 import com.nickoates.agentminecraft.PrivateAccess;
 import com.nickoates.agentminecraft.PrivateAccess.Member;
-
+import java.util.List;
+import java.util.UUID;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.components.ChatComponent;
@@ -20,9 +20,6 @@ import net.minecraft.client.resources.server.DownloadedPackSource;
 import net.minecraft.client.resources.server.ServerPackManager;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
-
-import java.util.List;
-import java.util.UUID;
 
 /**
  * Every private game member the mod reads. Vanilla has no getters for these. The client ships
@@ -60,15 +57,18 @@ final class Access {
             ACCESS.field(SCREEN, ProgressScreen.class, "header", Component.class);
     static final Member PROGRESS_STAGE =
             ACCESS.field(SCREEN, ProgressScreen.class, "stage", Component.class);
-    static final Member PROGRESS = ACCESS.field(SCREEN, ProgressScreen.class, "progress", int.class);
+    static final Member PROGRESS =
+            ACCESS.field(SCREEN, ProgressScreen.class, "progress", int.class);
     static final Member SIGN_MESSAGES =
             ACCESS.field(SCREEN, AbstractSignEditScreen.class, "messages", String[].class);
 
     static final Member BOOK_ACCESS =
             ACCESS.field(BOOK, BookViewScreen.class, "bookAccess", BookViewScreen.BookAccess.class);
-    static final Member BOOK_PAGE = ACCESS.field(BOOK, BookViewScreen.class, "currentPage", int.class);
+    static final Member BOOK_PAGE =
+            ACCESS.field(BOOK, BookViewScreen.class, "currentPage", int.class);
     static final Member EDIT_PAGES = ACCESS.field(BOOK, BookEditScreen.class, "pages", List.class);
-    static final Member EDIT_PAGE = ACCESS.field(BOOK, BookEditScreen.class, "currentPage", int.class);
+    static final Member EDIT_PAGE =
+            ACCESS.field(BOOK, BookEditScreen.class, "currentPage", int.class);
 
     static final Member TAB_PLAYERS =
             ACCESS.method(TAB, PlayerTabOverlay.class, "getPlayerInfos", List.class);
@@ -83,7 +83,8 @@ final class Access {
             ACCESS.field(PACKS, DownloadedPackSource.class, "manager", ServerPackManager.class);
     static final Member PACK_PROMPT =
             ACCESS.field(PACKS, ServerPackManager.class, "packPromptStatus", Enum.class);
-    static final Member PACK_LIST = ACCESS.field(PACKS, ServerPackManager.class, "packs", List.class);
+    static final Member PACK_LIST =
+            ACCESS.field(PACKS, ServerPackManager.class, "packs", List.class);
     private static final Class<?> PACK_DATA =
             ACCESS.nested(PACKS, ServerPackManager.class, "ServerPackData");
 

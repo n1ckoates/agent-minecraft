@@ -6,15 +6,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.*;
 import com.nickoates.agentminecraft.ControlSocket.Request;
 import com.nickoates.agentminecraft.Protocol.*;
-
-import org.junit.jupiter.api.*;
-
 import java.io.*;
 import java.net.*;
 import java.nio.channels.*;
 import java.nio.file.*;
 import java.time.Duration;
 import java.util.concurrent.*;
+import org.junit.jupiter.api.*;
 
 class ControlSocketTest {
     private Path dir;
@@ -35,19 +33,18 @@ class ControlSocketTest {
     /** Answers each request with the command it decoded, as the game thread would. */
     private static void game(BlockingQueue<Request> queue) {
         Thread.ofVirtual()
-                .start(
-                        () -> {
-                            while (true) {
-                                try {
-                                    Request r = queue.take();
-                                    JsonObject reply = new JsonObject();
-                                    reply.addProperty("command", Protocol.describe(r.command()));
-                                    r.response().complete(reply);
-                                } catch (InterruptedException e) {
-                                    return;
-                                }
-                            }
-                        });
+                .start(() -> {
+                    while (true) {
+                        try {
+                            Request r = queue.take();
+                            JsonObject reply = new JsonObject();
+                            reply.addProperty("command", Protocol.describe(r.command()));
+                            r.response().complete(reply);
+                        } catch (InterruptedException e) {
+                            return;
+                        }
+                    }
+                });
     }
 
     private static String send(Path socket, String line) throws IOException {
@@ -66,14 +63,13 @@ class ControlSocketTest {
         Path socket = dir.resolve("control.sock");
         var control = new ControlSocket(queue, Duration.ofSeconds(5), Duration.ofSeconds(10));
         Thread.ofVirtual()
-                .start(
-                        () -> {
-                            try {
-                                control.serve(socket);
-                            } catch (IOException e) {
-                                throw new UncheckedIOException(e);
-                            }
-                        });
+                .start(() -> {
+                    try {
+                        control.serve(socket);
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                });
         for (int i = 0; i < 100 && !Files.exists(socket); i++) Thread.sleep(20);
 
         JsonObject marker =
@@ -115,14 +111,13 @@ class ControlSocketTest {
         var control = new ControlSocket(queue, Duration.ofMillis(50), Duration.ofMillis(50));
         var taken = new CompletableFuture<Request>();
         Thread.ofVirtual()
-                .start(
-                        () -> {
-                            try {
-                                taken.complete(queue.take());
-                            } catch (InterruptedException e) {
-                                taken.completeExceptionally(e);
-                            }
-                        });
+                .start(() -> {
+                    try {
+                        taken.complete(queue.take());
+                    } catch (InterruptedException e) {
+                        taken.completeExceptionally(e);
+                    }
+                });
         String reply = control.reply("{\"v\":2,\"op\":\"batch\",\"steps\":[{\"op\":\"use\"}]}");
         assertEquals("{\"error\":\"java.util.concurrent.TimeoutException\"}", reply);
         Request r = taken.get(1, TimeUnit.SECONDS);

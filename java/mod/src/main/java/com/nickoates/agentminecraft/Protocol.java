@@ -1,7 +1,6 @@
 package com.nickoates.agentminecraft;
 
 import com.google.gson.*;
-
 import java.util.*;
 
 /**
@@ -196,8 +195,7 @@ public final class Protocol {
                                         flag(o, "contactSheet"));
                         case "stop" -> new StopRecording();
                         default ->
-                                throw new IllegalArgumentException(
-                                        "Expected record start or stop");
+                                throw new IllegalArgumentException("Expected record start or stop");
                     };
             case "events" ->
                     new Events(o.has("since") ? cursor(text(o, "since")) : -1, flag(o, "clear"));

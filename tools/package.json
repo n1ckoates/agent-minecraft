@@ -1,0 +1,9 @@
+{
+  "name": "agent-minecraft-tools",
+  "private": true,
+  "description": "Pinned formatters and linters for the repository. Not part of any release.",
+  "devDependencies": {
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0"
+  }
+}

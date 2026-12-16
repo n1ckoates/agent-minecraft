@@ -1,10 +1,8 @@
 package com.nickoates.agentminecraft.mod;
 
 import com.google.gson.*;
-
 import com.nickoates.agentminecraft.Condition;
 import com.nickoates.agentminecraft.Protocol.*;
-
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;

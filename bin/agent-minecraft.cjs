@@ -35,7 +35,8 @@ function resolveBinary({ platform = process.platform, arch = process.arch, paths
   if (!SUPPORTED.includes(key)) {
     throw new LaunchError(
       `agent-minecraft does not provide a native CLI for ${platform} ${arch}.\n` +
-      `Supported platforms: ${SUPPORTED.join(', ')}.`);
+        `Supported platforms: ${SUPPORTED.join(', ')}.`,
+    );
   }
   const name = platformPackage(key);
   const version = readVersion();
@@ -46,11 +47,12 @@ function resolveBinary({ platform = process.platform, arch = process.arch, paths
     const spec = version ? `agent-minecraft@${version}` : 'agent-minecraft';
     throw new LaunchError(
       `agent-minecraft could not find its native CLI package ${name}${version ? `@${version}` : ''}.\n` +
-      `npm installs it as an optional dependency for ${key}. It is missing when optional\n` +
-      `dependencies were omitted (--omit=optional, --no-optional or a lockfile created on\n` +
-      `another platform). Reinstall with optional dependencies, for example:\n` +
-      `  npm install --global ${spec}\n` +
-      `  npx ${spec} --version`);
+        `npm installs it as an optional dependency for ${key}. It is missing when optional\n` +
+        `dependencies were omitted (--omit=optional, --no-optional or a lockfile created on\n` +
+        `another platform). Reinstall with optional dependencies, for example:\n` +
+        `  npm install --global ${spec}\n` +
+        `  npx ${spec} --version`,
+    );
   }
   const dir = path.dirname(manifest);
   let installed;
@@ -62,7 +64,8 @@ function resolveBinary({ platform = process.platform, arch = process.arch, paths
   if (version && installed !== version) {
     throw new LaunchError(
       `agent-minecraft ${version} found ${name}@${installed ?? 'unknown'} at ${dir}.\n` +
-      `Both packages must have the same version. Reinstall agent-minecraft@${version}.`);
+        `Both packages must have the same version. Reinstall agent-minecraft@${version}.`,
+    );
   }
   const binary = path.join(dir, 'bin', 'agent-minecraft');
   try {

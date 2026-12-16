@@ -1,9 +1,8 @@
 package com.nickoates.agentminecraft.mod;
 
 import com.google.gson.*;
-
 import com.nickoates.agentminecraft.History;
-
+import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.SoundEngine;
@@ -11,8 +10,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.ServerboundResourcePackPacket;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
-
-import java.util.*;
 
 public final class Events {
     static final History log = new History(2048);
@@ -72,12 +69,11 @@ public final class Events {
             world = current;
         }
         tracked.values()
-                .removeIf(
-                        e -> {
-                            if (level != null && level.getEntity(e.getId()) == e) return false;
-                            entity("entity_remove", e);
-                            return true;
-                        });
+                .removeIf(e -> {
+                    if (level != null && level.getEntity(e.getId()) == e) return false;
+                    entity("entity_remove", e);
+                    return true;
+                });
         if (level != null)
             for (Entity e : level.entitiesForRendering())
                 if (tracked.putIfAbsent(e.getId(), e) == null) entity("entity_add", e);

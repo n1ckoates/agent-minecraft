@@ -4,12 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.*;
 import com.nickoates.agentminecraft.Protocol.*;
-
-import org.junit.jupiter.api.Test;
-
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import org.junit.jupiter.api.Test;
 
 class ProtocolTest {
     /** The Go tests read the same cases. */
@@ -17,8 +15,9 @@ class ProtocolTest {
     void typedAndPositionalRequestsMatch() throws IOException {
         JsonArray cases;
         try (var in = getClass().getResourceAsStream("/protocol-cases.json")) {
-            cases = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8))
-                    .getAsJsonArray();
+            cases =
+                    JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8))
+                            .getAsJsonArray();
         }
         assertFalse(cases.isEmpty());
         for (JsonElement e : cases) {
@@ -56,8 +55,7 @@ class ProtocolTest {
                 parse("['record','start','/tmp/a.mp4','30','false']"));
         assertEquals(new Events(-1, true), parse("['events','clear']"));
         assertEquals(
-                "wait chat hi --since 4",
-                Protocol.describe(new WaitEvent("chat", "hi", 4L, true)));
+                "wait chat hi --since 4", Protocol.describe(new WaitEvent("chat", "hi", 4L, true)));
     }
 
     @Test

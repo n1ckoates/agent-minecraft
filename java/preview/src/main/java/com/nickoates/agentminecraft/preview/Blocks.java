@@ -1,15 +1,14 @@
 package com.nickoates.agentminecraft.preview;
 
-import net.minecraft.nbt.*;
-import net.minecraft.world.level.chunk.storage.RegionFileVersion;
-
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
+import net.minecraft.nbt.*;
+import net.minecraft.world.level.chunk.storage.RegionFileVersion;
 
 /**
- * Reads blocks from structures, schematics, saved worlds and region files, strictly read-only.
- * The Go preview asks for them through {@link SaveWorker}.
+ * Reads blocks from structures, schematics, saved worlds and region files, strictly read-only. The
+ * Go preview asks for them through {@link SaveWorker}.
  */
 final class Blocks {
     /** Receives each non-air block inside the requested bounds. */
@@ -134,7 +133,8 @@ final class Blocks {
         if (x < lowX || x > highX || y < lowY || y > highY || z < lowZ || z > highZ) return;
         if (air(state)) return;
         if (++count > 5_000_000)
-            throw new IOException("Scene exceeds five million blocks. Reduce --distance, the area or --depth.");
+            throw new IOException(
+                    "Scene exceeds five million blocks. Reduce --distance, the area or --depth.");
         if (states.add(state)) {
             if (state.isBlank()
                     || state.chars().anyMatch(Character::isWhitespace)
@@ -273,8 +273,7 @@ final class Blocks {
     }
 
     // Open region files strictly read-only. Minecraft's RegionFile constructor can write headers.
-    static CompoundTag chunk(RandomAccessFile region, Path file, int x, int z)
-            throws IOException {
+    static CompoundTag chunk(RandomAccessFile region, Path file, int x, int z) throws IOException {
         if (region.length() < 8192) return null;
         region.seek(4L * ((x & 31) + 32 * (z & 31)));
         int loc = region.readInt();
@@ -317,7 +316,11 @@ final class Blocks {
                         for (int x = Math.max(x0, rx * 32); x <= Math.min(x1, rx * 32 + 31); x++) {
                             CompoundTag data = chunk(region, file, x, z);
                             if (data == null) continue;
-                            chunks.put(chunkKey(x, z), data.getString("status").or(() -> data.getString("Status")).orElse(""));
+                            chunks.put(
+                                    chunkKey(x, z),
+                                    data.getString("status")
+                                            .or(() -> data.getString("Status"))
+                                            .orElse(""));
                             for (Tag tag : data.getListOrEmpty("sections"))
                                 if (tag instanceof CompoundTag section) section(section, x, z);
                         }
@@ -329,7 +332,10 @@ final class Blocks {
         return (int) Math.floor(coordinate / 16);
     }
 
-    /** Palette indices of a section's 4096 cells in Y, Z, X order, or null when the section is uniform. */
+    /**
+     * Palette indices of a section's 4096 cells in Y, Z, X order, or null when the section is
+     * uniform.
+     */
     static int[] indices(CompoundTag states, int paletteSize, String where) throws IOException {
         if (paletteSize <= 1) return null;
         long[] data = states.getLongArray("data").orElse(null);

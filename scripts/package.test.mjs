@@ -53,7 +53,11 @@ async function readTarball(file) {
   for (let offset = 0; offset + 512 <= tar.length;) {
     const header = tar.subarray(offset, offset + 512);
     if (header.every((b) => b === 0)) break;
-    const field = (start, length) => header.subarray(start, start + length).toString('utf8').replace(/\0.*$/s, '');
+    const field = (start, length) =>
+      header
+        .subarray(start, start + length)
+        .toString('utf8')
+        .replace(/\0.*$/s, '');
     const prefix = field(345, 155);
     const name = (prefix ? `${prefix}/` : '') + field(0, 100);
     const size = parseInt(field(124, 12).trim() || '0', 8);
@@ -157,23 +161,40 @@ for (const name of BUNDLE) {
   test(`stage fails clearly without the bundled ${name}`, async (t) => {
     const root = await fixtureRoot(t);
     await fs.rm(path.join(root, 'cli', 'internal', 'bundle', name));
-    await assert.rejects(stage({ root, build: fakeBuild }),
-      new RegExp(`cli/internal/bundle/${name.replace('.', '\\.')} is missing. Run \\./gradlew test installDist`));
+    await assert.rejects(
+      stage({ root, build: fakeBuild }),
+      new RegExp(`cli/internal/bundle/${name.replace('.', '\\.')} is missing. Run \\./gradlew test installDist`),
+    );
   });
 }
 
 test('stage rejects a stale embedded package.json', async (t) => {
   const root = await fixtureRoot(t);
-  await write(path.join(root, 'cli', 'internal', 'bundle', 'package.json'), JSON.stringify({ ...source, version: '0.1.0' }));
+  await write(
+    path.join(root, 'cli', 'internal', 'bundle', 'package.json'),
+    JSON.stringify({ ...source, version: '0.1.0' }),
+  );
   await assert.rejects(stage({ root, build: fakeBuild }), /is stale/);
 });
 
 test('stage builds the checkout cli module directly for every target', async (t) => {
   const root = await fixtureRoot(t);
   const builds = [];
-  await stage({ root, build: async (options) => { builds.push(options); await fakeBuild(options); } });
-  assert.deepEqual(builds.map((b) => b.cli), TARGETS.map(() => path.join(root, 'cli')));
-  assert.deepEqual(builds.map((b) => b.target), TARGETS);
+  await stage({
+    root,
+    build: async (options) => {
+      builds.push(options);
+      await fakeBuild(options);
+    },
+  });
+  assert.deepEqual(
+    builds.map((b) => b.cli),
+    TARGETS.map(() => path.join(root, 'cli')),
+  );
+  assert.deepEqual(
+    builds.map((b) => b.target),
+    TARGETS,
+  );
   assert.ok(!(await fs.readdir(path.join(root, 'build'))).includes('cli'), 'nothing is staged in build/cli');
 });
 
@@ -183,8 +204,12 @@ test('stage writes binaries, checksums and repeatable tarballs', async (t) => {
   const release = path.join(root, 'build', 'release');
 
   const bins = (await fs.readdir(path.join(release, 'bin'))).sort();
-  assert.deepEqual(bins, ['SHA256SUMS', 'agent-minecraft-darwin-arm64', 'agent-minecraft-darwin-x64',
-    'agent-minecraft-linux-x64']);
+  assert.deepEqual(bins, [
+    'SHA256SUMS',
+    'agent-minecraft-darwin-arm64',
+    'agent-minecraft-darwin-x64',
+    'agent-minecraft-linux-x64',
+  ]);
   for (const bin of bins.slice(1)) {
     assert.equal((await fs.stat(path.join(release, 'bin', bin))).mode & 0o777, 0o755);
   }
@@ -200,8 +225,11 @@ test('stage writes binaries, checksums and repeatable tarballs', async (t) => {
   }
 
   assert.deepEqual((await fs.readdir(path.join(release, 'npm'))).sort(), [
-    'agent-minecraft-darwin-arm64.tgz', 'agent-minecraft-darwin-x64.tgz',
-    'agent-minecraft-linux-x64.tgz', 'agent-minecraft.tgz']);
+    'agent-minecraft-darwin-arm64.tgz',
+    'agent-minecraft-darwin-x64.tgz',
+    'agent-minecraft-linux-x64.tgz',
+    'agent-minecraft.tgz',
+  ]);
 
   const rootTar = await readTarball(path.join(release, 'npm', 'agent-minecraft.tgz'));
   assert.deepEqual(Object.keys(rootTar).sort(), [
@@ -229,7 +257,10 @@ test('stage writes binaries, checksums and repeatable tarballs', async (t) => {
   // A second run from a fresh checkout path reproduces every byte.
   const other = await fixtureRoot(t);
   const second = await stage({ root: other, build: fakeBuild });
-  assert.deepEqual(second.packages.map((p) => p.integrity), first.packages.map((p) => p.integrity));
+  assert.deepEqual(
+    second.packages.map((p) => p.integrity),
+    first.packages.map((p) => p.integrity),
+  );
   for (const pkg of first.packages) {
     const twin = path.join(other, 'build', 'release', 'npm', path.basename(pkg.file));
     assert.deepEqual(await fs.readFile(twin), await fs.readFile(pkg.file), path.basename(pkg.file));
@@ -243,21 +274,39 @@ test('skills are required', async (t) => {
   await assert.rejects(stage({ root, build: fakeBuild }), /skills is missing/);
 });
 
-test('npm installs the staged tarballs without scripts and runs the launcher', { skip: !hostSupported && 'unsupported host' }, async (t) => {
-  const root = await fixtureRoot(t);
-  await stage({ root, build: fakeBuild });
-  const npmDir = path.join(root, 'build', 'release', 'npm');
-  const prefix = await tempDir(t);
-  const cache = await tempDir(t);
-  // Other platforms' optional packages cannot be fetched offline and are skipped.
-  await run('npm', ['install', '--global', '--prefix', prefix, '--ignore-scripts', '--offline', '--no-audit',
-    '--no-fund', '--cache', cache,
-    path.join(npmDir, 'agent-minecraft.tgz'), path.join(npmDir, `agent-minecraft-${hostKey}.tgz`)],
-  { env: { ...process.env, npm_config_registry: 'http://127.0.0.1:9/' } });
-  const bin = path.join(prefix, 'bin', 'agent-minecraft');
-  const { stdout } = await run(bin, ['--version', 'two words']);
-  assert.equal(stdout, `native ${hostKey} --version two words\n`);
-});
+test(
+  'npm installs the staged tarballs without scripts and runs the launcher',
+  { skip: !hostSupported && 'unsupported host' },
+  async (t) => {
+    const root = await fixtureRoot(t);
+    await stage({ root, build: fakeBuild });
+    const npmDir = path.join(root, 'build', 'release', 'npm');
+    const prefix = await tempDir(t);
+    const cache = await tempDir(t);
+    // Other platforms' optional packages cannot be fetched offline and are skipped.
+    await run(
+      'npm',
+      [
+        'install',
+        '--global',
+        '--prefix',
+        prefix,
+        '--ignore-scripts',
+        '--offline',
+        '--no-audit',
+        '--no-fund',
+        '--cache',
+        cache,
+        path.join(npmDir, 'agent-minecraft.tgz'),
+        path.join(npmDir, `agent-minecraft-${hostKey}.tgz`),
+      ],
+      { env: { ...process.env, npm_config_registry: 'http://127.0.0.1:9/' } },
+    );
+    const bin = path.join(prefix, 'bin', 'agent-minecraft');
+    const { stdout } = await run(bin, ['--version', 'two words']);
+    assert.equal(stdout, `native ${hostKey} --version two words\n`);
+  },
+);
 
 // An installed layout with a fake native binary for the host platform.
 async function installed(t, script, { version = VERSION, withPlatform = true } = {}) {
@@ -268,7 +317,10 @@ async function installed(t, script, { version = VERSION, withPlatform = true } =
   await fs.copyFile(launcherPath, path.join(pkg, 'bin', 'agent-minecraft.cjs'));
   if (withPlatform) {
     const native = path.join(dir, 'node_modules', '@agent-minecraft', hostKey);
-    await write(path.join(native, 'package.json'), JSON.stringify({ name: `@agent-minecraft/${hostKey}`, version: VERSION }));
+    await write(
+      path.join(native, 'package.json'),
+      JSON.stringify({ name: `@agent-minecraft/${hostKey}`, version: VERSION }),
+    );
     await write(path.join(native, 'bin', 'agent-minecraft'), `#!/bin/sh\n${script}\n`, 0o755);
   }
   return path.join(pkg, 'bin', 'agent-minecraft.cjs');
@@ -279,16 +331,22 @@ function node(args, options = {}) {
     const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], ...options });
     let stdout = '';
     let stderr = '';
-    child.stdout.on('data', (d) => { stdout += d; });
-    child.stderr.on('data', (d) => { stderr += d; });
+    child.stdout.on('data', (d) => {
+      stdout += d;
+    });
+    child.stderr.on('data', (d) => {
+      stderr += d;
+    });
     options.onSpawn?.(child, () => stdout);
     child.on('close', (code, signal) => resolve({ code, signal, stdout, stderr }));
   });
 }
 
 test('launcher rejects unsupported platforms', () => {
-  assert.throws(() => launcher.resolveBinary({ platform: 'win32', arch: 'x64' }),
-    /does not provide a native CLI for win32 x64.\nSupported platforms: darwin-arm64, darwin-x64, linux-x64/);
+  assert.throws(
+    () => launcher.resolveBinary({ platform: 'win32', arch: 'x64' }),
+    /does not provide a native CLI for win32 x64.\nSupported platforms: darwin-arm64, darwin-x64, linux-x64/,
+  );
   assert.throws(() => launcher.resolveBinary({ platform: 'linux', arch: 'ia32' }), launcher.LaunchError);
 });
 
@@ -299,7 +357,10 @@ test('launcher explains a missing platform package', hostOnly, async (t) => {
   const result = await node([cjs, '--version']);
   assert.equal(result.code, 1);
   assert.equal(result.stdout, '');
-  assert.match(result.stderr, new RegExp(`could not find its native CLI package @agent-minecraft/${hostKey}@${VERSION}`));
+  assert.match(
+    result.stderr,
+    new RegExp(`could not find its native CLI package @agent-minecraft/${hostKey}@${VERSION}`),
+  );
   assert.match(result.stderr, /--omit=optional/);
   assert.match(result.stderr, /npm install --global agent-minecraft@0\.2\.0/);
 });
@@ -317,8 +378,12 @@ test('launcher passes arguments, stdio and exit status through', hostOnly, async
   child.stdin.end('hello\n');
   let stdout = '';
   let stderr = '';
-  child.stdout.on('data', (d) => { stdout += d; });
-  child.stderr.on('data', (d) => { stderr += d; });
+  child.stdout.on('data', (d) => {
+    stdout += d;
+  });
+  child.stderr.on('data', (d) => {
+    stderr += d;
+  });
   const [code] = await new Promise((resolve) => child.on('close', (...a) => resolve(a)));
   assert.equal(code, 7);
   assert.equal(stdout, 'a b||--x=1|\nin:hello\n');
@@ -365,9 +430,18 @@ for (const mode of ['execve', 'spawn']) {
 test('real go cross-compiles every target with the embedded tag', { skip: !hasGo && 'go unavailable' }, async (t) => {
   const cli = await tempDir(t);
   await write(path.join(cli, 'go.mod'), 'module example.com/fixture\n\ngo 1.22\n');
-  await write(path.join(cli, 'cmd', 'agent-minecraft', 'main.go'), 'package main\n\nimport ("fmt"; "os"; "runtime"; "example.com/fixture/internal/bundle")\n\nfunc main() { fmt.Println(string(bundle.Data), runtime.GOOS, runtime.GOARCH, len(os.Args)-1) }\n');
-  await write(path.join(cli, 'internal', 'bundle', 'embedded.go'), '//go:build embedded\n\npackage bundle\n\nimport _ "embed"\n\n//go:embed data.txt\nvar Data []byte\n');
-  await write(path.join(cli, 'internal', 'bundle', 'fallback.go'), '//go:build !embedded\n\npackage bundle\n\nvar Data = []byte("plain")\n');
+  await write(
+    path.join(cli, 'cmd', 'agent-minecraft', 'main.go'),
+    'package main\n\nimport ("fmt"; "os"; "runtime"; "example.com/fixture/internal/bundle")\n\nfunc main() { fmt.Println(string(bundle.Data), runtime.GOOS, runtime.GOARCH, len(os.Args)-1) }\n',
+  );
+  await write(
+    path.join(cli, 'internal', 'bundle', 'embedded.go'),
+    '//go:build embedded\n\npackage bundle\n\nimport _ "embed"\n\n//go:embed data.txt\nvar Data []byte\n',
+  );
+  await write(
+    path.join(cli, 'internal', 'bundle', 'fallback.go'),
+    '//go:build !embedded\n\npackage bundle\n\nvar Data = []byte("plain")\n',
+  );
   await write(path.join(cli, 'internal', 'bundle', 'data.txt'), 'embedded');
   const out = await tempDir(t);
   for (const target of TARGETS) {
@@ -391,7 +465,10 @@ test('real go cross-compiles every target with the embedded tag', { skip: !hasGo
 // The real module, without ignored files and with stand-in components, builds for every target.
 test('the repository cli module cross-compiles with a bundle', { skip: !hasGo && 'go unavailable' }, async (t) => {
   const cli = path.join(await tempDir(t), 'cli');
-  const tracked = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', 'cli'], { cwd: repo, encoding: 'utf8' });
+  const tracked = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', 'cli'], {
+    cwd: repo,
+    encoding: 'utf8',
+  });
   assert.equal(tracked.status, 0, tracked.stderr);
   for (const file of tracked.stdout.split('\0').filter(Boolean)) {
     await write(path.join(cli, path.relative('cli', file)), await fs.readFile(path.join(repo, file)));

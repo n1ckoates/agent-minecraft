@@ -37,7 +37,17 @@ export const TARGETS = [
 ];
 
 // Fields copied from the source manifest into published manifests.
-const SHARED_FIELDS = ['description', 'license', 'author', 'contributors', 'homepage', 'repository', 'bugs', 'funding', 'minecraft'];
+const SHARED_FIELDS = [
+  'description',
+  'license',
+  'author',
+  'contributors',
+  'homepage',
+  'repository',
+  'bugs',
+  'funding',
+  'minecraft',
+];
 const ROOT_FIELDS = [...SHARED_FIELDS, 'keywords', 'engines'];
 const SKIP_NAMES = new Set(['.DS_Store', 'Thumbs.db']);
 
@@ -95,7 +105,19 @@ export function platformManifest(source, target) {
 // Pinned toolchain behaviour: these variables change the generated code.
 export function goEnv(target, base = process.env) {
   const env = { ...base };
-  for (const key of ['GOFLAGS', 'GOEXPERIMENT', 'GOAMD64', 'GOARM64', 'GOARM', 'GO386', 'GOENV', 'CC', 'CGO_CFLAGS', 'CGO_LDFLAGS']) delete env[key];
+  for (const key of [
+    'GOFLAGS',
+    'GOEXPERIMENT',
+    'GOAMD64',
+    'GOARM64',
+    'GOARM',
+    'GO386',
+    'GOENV',
+    'CC',
+    'CGO_CFLAGS',
+    'CGO_LDFLAGS',
+  ])
+    delete env[key];
   return {
     ...env,
     CGO_ENABLED: '0',
@@ -108,15 +130,36 @@ export function goEnv(target, base = process.env) {
 }
 
 export async function goBuild({ cli, target, output, go = 'go' }) {
-  await run(go, ['build', '-buildvcs=false', '-tags', 'embedded', '-trimpath', '-ldflags=-s -w', '-o', output, './cmd/agent-minecraft'],
-    { cwd: cli, env: goEnv(target), maxBuffer: 16 << 20 });
+  await run(
+    go,
+    [
+      'build',
+      '-buildvcs=false',
+      '-tags',
+      'embedded',
+      '-trimpath',
+      '-ldflags=-s -w',
+      '-o',
+      output,
+      './cmd/agent-minecraft',
+    ],
+    { cwd: cli, env: goEnv(target), maxBuffer: 16 << 20 },
+  );
 }
 
 export async function npmPack({ dir, destination, npm = 'npm' }) {
-  const { stdout } = await run(npm, ['pack', '--ignore-scripts', '--json', '--pack-destination', destination],
-    { cwd: dir, maxBuffer: 16 << 20, env: { ...process.env, npm_config_ignore_scripts: 'true' } });
+  const { stdout } = await run(npm, ['pack', '--ignore-scripts', '--json', '--pack-destination', destination], {
+    cwd: dir,
+    maxBuffer: 16 << 20,
+    env: { ...process.env, npm_config_ignore_scripts: 'true' },
+  });
   const [result] = JSON.parse(stdout);
-  return { file: path.join(destination, result.filename), integrity: result.integrity, shasum: result.shasum, files: result.files.map((f) => f.path) };
+  return {
+    file: path.join(destination, result.filename),
+    integrity: result.integrity,
+    shasum: result.shasum,
+    files: result.files.map((f) => f.path),
+  };
 }
 
 async function exists(file) {
@@ -157,7 +200,9 @@ async function writeJson(file, value) {
 }
 
 async function sha256(file) {
-  return createHash('sha256').update(await fs.readFile(file)).digest('hex');
+  return createHash('sha256')
+    .update(await fs.readFile(file))
+    .digest('hex');
 }
 
 export async function stage({
@@ -179,7 +224,9 @@ export async function stage({
   // The binary embeds this copy, so it must match what is being published.
   const embedded = JSON.parse(await fs.readFile(path.join(bundle, 'package.json'), 'utf8'));
   if (embedded.version !== source.version || JSON.stringify(embedded.minecraft) !== JSON.stringify(source.minecraft)) {
-    throw new Error(`${path.join(bundle, 'package.json')} is stale: its version or minecraft pins differ from package.json. Run ./gradlew test installDist again.`);
+    throw new Error(
+      `${path.join(bundle, 'package.json')} is stale: its version or minecraft pins differ from package.json. Run ./gradlew test installDist again.`,
+    );
   }
   for (const required of ['README.md', 'skills', `bin/${NAME}.cjs`]) {
     if (!(await exists(path.join(root, required)))) throw new Error(`${path.join(root, required)} is missing`);
@@ -200,7 +247,10 @@ export async function stage({
     await fs.chmod(output, 0o755);
     binaries.push({ target, file: output, sha256: await sha256(output) });
   }
-  const sums = binaries.map((b) => `${b.sha256}  ${path.basename(b.file)}\n`).sort().join('');
+  const sums = binaries
+    .map((b) => `${b.sha256}  ${path.basename(b.file)}\n`)
+    .sort()
+    .join('');
   await fs.writeFile(path.join(binDir, 'SHA256SUMS'), sums);
 
   // Root package.
@@ -230,7 +280,14 @@ export async function stage({
     const packed = await pack({ dir, destination: packDir });
     const file = path.join(npmDir, `${path.basename(dir)}.tgz`);
     await fs.rename(packed.file, file);
-    packages.push({ name, version: manifest.version, file, integrity: packed.integrity, shasum: packed.shasum, files: packed.files });
+    packages.push({
+      name,
+      version: manifest.version,
+      file,
+      integrity: packed.integrity,
+      shasum: packed.shasum,
+      files: packed.files,
+    });
   }
   await fs.rm(packDir, { recursive: true, force: true });
   return { version: manifest.version, binaries, packages };
@@ -241,7 +298,11 @@ async function main() {
   const report = {
     version: result.version,
     binaries: result.binaries.map((b) => ({ file: path.relative(process.cwd(), b.file), sha256: b.sha256 })),
-    packages: result.packages.map((p) => ({ name: p.name, file: path.relative(process.cwd(), p.file), integrity: p.integrity })),
+    packages: result.packages.map((p) => ({
+      name: p.name,
+      file: path.relative(process.cwd(), p.file),
+      integrity: p.integrity,
+    })),
   };
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
 }

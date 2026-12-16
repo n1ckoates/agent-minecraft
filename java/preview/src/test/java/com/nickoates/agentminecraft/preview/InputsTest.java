@@ -2,15 +2,13 @@ package com.nickoates.agentminecraft.preview;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import net.minecraft.nbt.*;
-
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
 import java.io.*;
 import java.nio.file.*;
 import java.util.List;
 import java.util.zip.*;
+import net.minecraft.nbt.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class InputsTest {
     @TempDir Path dir;

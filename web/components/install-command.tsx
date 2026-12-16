@@ -1,17 +1,20 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 const command = 'npm install -g agent-minecraft';
 
+// Clipboard support never changes, and the server can't copy anything.
+const subscribe = () => () => {};
+const clipboardAvailable = () => Boolean(navigator.clipboard?.writeText);
+const serverClipboard = () => false;
+
 export default function InstallCommand() {
   const code = useRef<HTMLElement>(null);
-  const [canCopy, setCanCopy] = useState(false);
+  const clipboard = useSyncExternalStore(subscribe, clipboardAvailable, serverClipboard);
+  const [blocked, setBlocked] = useState(false);
   const [message, setMessage] = useState('');
-
-  useEffect(() => {
-    setCanCopy(Boolean(navigator.clipboard?.writeText));
-  }, []);
+  const canCopy = clipboard && !blocked;
 
   useEffect(() => {
     if (!message) return;
@@ -25,7 +28,7 @@ export default function InstallCommand() {
       setMessage('Copied');
     } catch {
       // Let the user copy the command manually if clipboard access is blocked.
-      setCanCopy(false);
+      setBlocked(true);
       if (code.current) window.getSelection()?.selectAllChildren(code.current);
       setMessage('Copy the selected command');
     }
@@ -37,8 +40,13 @@ export default function InstallCommand() {
       {canCopy && (
         <button type="button" onClick={copy} aria-label="Copy install command" title="Copy install command">
           <svg
-            viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
-            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
           >
             {message ? (
               <path d="m4 12 5 5L20 6" />

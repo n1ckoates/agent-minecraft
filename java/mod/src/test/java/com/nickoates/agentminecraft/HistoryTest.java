@@ -3,7 +3,6 @@ package com.nickoates.agentminecraft;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonObject;
-
 import org.junit.jupiter.api.Test;
 
 class HistoryTest {
