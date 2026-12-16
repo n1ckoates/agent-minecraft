@@ -40,8 +40,13 @@ export default function InstallCommand() {
       {canCopy && (
         <button type="button" onClick={copy} aria-label="Copy install command" title="Copy install command">
           <svg
-            viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
-            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
           >
             {message ? (
               <path d="m4 12 5 5L20 6" />

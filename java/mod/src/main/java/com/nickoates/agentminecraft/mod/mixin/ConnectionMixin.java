@@ -1,13 +1,10 @@
 package com.nickoates.agentminecraft.mod.mixin;
 
 import com.nickoates.agentminecraft.mod.Events;
-
 import io.netty.channel.ChannelFutureListener;
-
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ServerboundResourcePackPacket;
-
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;

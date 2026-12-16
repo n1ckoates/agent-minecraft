@@ -20,8 +20,7 @@ export default function Home() {
       <main>
         <div>
           <p className="intro">
-            A command-line tool that lets coding agents control real Minecraft clients
-            and render builds and assets.
+            A command-line tool that lets coding agents control real Minecraft clients and render builds and assets.
           </p>
           <InstallCommand />
 
@@ -31,8 +30,8 @@ export default function Home() {
                 <a href={`${repository}#first-session`}>
                   <h2>Live sessions</h2>
                   <p>
-                    Move a player, inspect the world, capture screenshots or record
-                    videos, and more in Minecraft: Java Edition.
+                    Move a player, inspect the world, capture screenshots or record videos, and more in Minecraft: Java
+                    Edition.
                   </p>
                 </a>
               </li>
@@ -40,19 +39,15 @@ export default function Home() {
                 <a href={`${repository}#build-and-asset-previews`}>
                   <h2>Build and asset previews</h2>
                   <p>
-                    Render worlds, blocks, items, and textures without launching the
-                    game. Validate resource packs and test post-processing shaders
-                    with Minecraft’s own code.
+                    Render worlds, blocks, items, and textures without launching the game. Validate resource packs and
+                    test post-processing shaders with Minecraft’s own code.
                   </p>
                 </a>
               </li>
               <li>
                 <a href={`${repository}#for-coding-agents`}>
                   <h2>Agent skill</h2>
-                  <p>
-                    Teach your agent to test a local server and compare screenshots
-                    from multiple players.
-                  </p>
+                  <p>Teach your agent to test a local server and compare screenshots from multiple players.</p>
                 </a>
               </li>
             </ol>
@@ -67,7 +62,9 @@ export default function Home() {
             height={516}
             loading="eager"
           />
-          <figcaption><i>Fig. 1</i> A cottage in block coordinates</figcaption>
+          <figcaption>
+            <i>Fig. 1</i> A cottage in block coordinates
+          </figcaption>
         </figure>
       </main>
     </>

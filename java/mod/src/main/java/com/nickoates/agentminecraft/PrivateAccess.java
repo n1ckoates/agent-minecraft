@@ -38,8 +38,13 @@ public final class PrivateAccess {
         try {
             Field field = owner.getDeclaredField(name);
             if (!type.isAssignableFrom(field.getType())) {
-                problem(feature, label + ": expected " + type.getName() + ", found "
-                        + field.getType().getName());
+                problem(
+                        feature,
+                        label
+                                + ": expected "
+                                + type.getName()
+                                + ", found "
+                                + field.getType().getName());
                 return new Member(feature, name, label, null);
             }
             field.setAccessible(true);
@@ -59,8 +64,13 @@ public final class PrivateAccess {
         try {
             Method method = owner.getDeclaredMethod(name, parameters);
             if (!returns.isAssignableFrom(method.getReturnType())) {
-                problem(feature, label + ": expected " + returns.getName() + ", returns "
-                        + method.getReturnType().getName());
+                problem(
+                        feature,
+                        label
+                                + ": expected "
+                                + returns.getName()
+                                + ", returns "
+                                + method.getReturnType().getName());
                 return new Member(feature, name, label, null);
             }
             method.setAccessible(true);
@@ -83,14 +93,18 @@ public final class PrivateAccess {
         if (problems.isEmpty()) return null;
         int count = problems.values().stream().mapToInt(List::size).sum();
         StringBuilder out = new StringBuilder();
-        line(out, "Minecraft " + version + " lacks " + count
-                + (count == 1 ? " private member" : " private members")
-                + " used by agent-minecraft. Affected features:");
-        problems.forEach(
-                (feature, members) -> {
-                    line(out, "  " + feature);
-                    for (String member : members) line(out, "    " + member);
-                });
+        line(
+                out,
+                "Minecraft "
+                        + version
+                        + " lacks "
+                        + count
+                        + (count == 1 ? " private member" : " private members")
+                        + " used by agent-minecraft. Affected features:");
+        problems.forEach((feature, members) -> {
+            line(out, "  " + feature);
+            for (String member : members) line(out, "    " + member);
+        });
         return out.toString();
     }
 
@@ -117,7 +131,9 @@ public final class PrivateAccess {
         return "(" + String.join(", ", names) + ")";
     }
 
-    /** One resolved field or method. Reading an unresolved member throws instead of returning null. */
+    /**
+     * One resolved field or method. Reading an unresolved member throws instead of returning null.
+     */
     public static final class Member {
         private final String feature;
         private final String name;
@@ -167,8 +183,12 @@ public final class PrivateAccess {
 
         private IllegalStateException unavailable() {
             return new IllegalStateException(
-                    label + " is unavailable, so " + feature + " cannot be read. See "
-                            + PREFIX + " in the client log.");
+                    label
+                            + " is unavailable, so "
+                            + feature
+                            + " cannot be read. See "
+                            + PREFIX
+                            + " in the client log.");
         }
 
         @Override

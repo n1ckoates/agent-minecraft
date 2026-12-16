@@ -67,8 +67,7 @@ abstract class GoVet : DefaultTask() {
 
     @TaskAction
     fun run() {
-        val embedded =
-            listOf("-tags=${tags.get().joinToString(",")}")
+        val embedded = listOf("-tags=${tags.get().joinToString(",")}")
         for (goos in targets.get()) {
             for (flags in listOf(emptyList(), embedded)) {
                 logger.lifecycle("go vet GOOS=$goos ${flags.firstOrNull() ?: ""}".trim())
@@ -102,8 +101,7 @@ abstract class Staticcheck : DefaultTask() {
 
     @TaskAction
     fun run() {
-        val matrix =
-            "default:\nembedded: GOFLAGS=-tags=${tags.get().joinToString(",")}\n"
+        val matrix = "default:\nembedded: GOFLAGS=-tags=${tags.get().joinToString(",")}\n"
         exec.exec {
             workingDir(moduleDir)
             commandLine(binary.get().asFile, "-matrix", "./...")

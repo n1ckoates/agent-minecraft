@@ -1,10 +1,6 @@
 package com.nickoates.agentminecraft.preview;
 
 import com.google.gson.*;
-
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
-
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Writer;
@@ -13,6 +9,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Objects;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 
 /**
  * Reads Minecraft saves for the Go preview. Takes one JSON request on stdin and writes one JSON
@@ -24,14 +22,14 @@ import java.util.Objects;
  *       blocks near a camera to OUT as x, y, z, state and light rows and returns {@code states},
  *       the drawable {@code entities} with a lower-case {@code kind}, the extra {@code
  *       entityStates} they need, and {@code skipped} counts of other entity ids.
- *   <li>{@code {"op":"scan","input":IN,"box":[x0,y0,z0,x1,y1,z1],"tsv":OUT}} writes the blocks
- *       in an inclusive box to OUT when it is given, and returns whether the input is a saved
- *       {@code world}, the {@code chunks} it stores in range as {@code "X,Z": status}, an export's
- *       stored {@code size} and the X, Z {@code extent} of the blocks found.
- *   <li>{@code {"op":"cell","input":IN,"x","y","z"}} reads one saved world position: {@code
- *       chunk} is null when the chunk is not stored, otherwise its {@code status}, the Y of each
- *       {@code sections} entry with blocks and, inside such a section, the {@code stored} state,
- *       {@code blockLight}, {@code skyLight}, {@code biome} and matching {@code blockEntities}.
+ *   <li>{@code {"op":"scan","input":IN,"box":[x0,y0,z0,x1,y1,z1],"tsv":OUT}} writes the blocks in
+ *       an inclusive box to OUT when it is given, and returns whether the input is a saved {@code
+ *       world}, the {@code chunks} it stores in range as {@code "X,Z": status}, an export's stored
+ *       {@code size} and the X, Z {@code extent} of the blocks found.
+ *   <li>{@code {"op":"cell","input":IN,"x","y","z"}} reads one saved world position: {@code chunk}
+ *       is null when the chunk is not stored, otherwise its {@code status}, the Y of each {@code
+ *       sections} entry with blocks and, inside such a section, the {@code stored} state, {@code
+ *       blockLight}, {@code skyLight}, {@code biome} and matching {@code blockEntities}.
  * </ul>
  */
 public final class SaveWorker {
@@ -64,7 +62,12 @@ public final class SaveWorker {
         return switch (op) {
             case "read" -> read(input, request);
             case "scan" -> scan(input, request);
-            case "cell" -> cell(input, integer(request, "x"), integer(request, "y"), integer(request, "z"));
+            case "cell" ->
+                    cell(
+                            input,
+                            integer(request, "x"),
+                            integer(request, "y"),
+                            integer(request, "z"));
             default -> throw new IllegalArgumentException("Unknown save worker op: " + op);
         };
     }

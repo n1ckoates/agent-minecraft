@@ -2,20 +2,11 @@ package com.nickoates.agentminecraft.preview;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.JsonObject;
 import com.nickoates.agentminecraft.preview.WorldEntities.Display;
 import com.nickoates.agentminecraft.preview.WorldEntities.Entity;
 import com.nickoates.agentminecraft.preview.WorldEntities.Frame;
 import com.nickoates.agentminecraft.preview.WorldEntities.Painting;
-
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.TagParser;
-
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
-import com.google.gson.JsonObject;
-
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -25,6 +16,11 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.DeflaterOutputStream;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.TagParser;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Saved entities from small made-up structures and regions; no game assets are needed. */
 class WorldEntitiesTest {
@@ -162,10 +158,9 @@ class WorldEntitiesTest {
             assertEquals(-10, found.getFirst().x(), "world coordinates come from Pos");
             assertTrue(
                     found.stream()
-                            .anyMatch(
-                                    e ->
-                                            e instanceof Display d
-                                                    && "minecraft:stone".equals(d.blockState())),
+                            .anyMatch(e ->
+                                    e instanceof Display d
+                                            && "minecraft:stone".equals(d.blockState())),
                     "passengers are read too");
         }
         assertEquals(

@@ -4,7 +4,11 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
-
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineEditBox;
@@ -27,12 +31,6 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
-
 /**
  * Text and contents of the open screen, the player's inventory and books. Call only on the game
  * thread.
@@ -50,17 +48,14 @@ final class ScreenView {
         Snapshot.string(out, "title", Snapshot.longText(screen.getTitle()));
 
         if (screen instanceof DisconnectedScreen
-                && Access.DISCONNECT_DETAILS.get(screen)
-                        instanceof DisconnectionDetails details) {
+                && Access.DISCONNECT_DETAILS.get(screen) instanceof DisconnectionDetails details) {
             Snapshot.string(out, "disconnectReason", Snapshot.longText(details.reason()));
         }
         if (screen instanceof ConfirmScreen) {
-            Snapshot.string(
-                    out, "message", Snapshot.longText(Access.CONFIRM_MESSAGE.get(screen)));
+            Snapshot.string(out, "message", Snapshot.longText(Access.CONFIRM_MESSAGE.get(screen)));
         }
         if (screen instanceof ProgressScreen) {
-            Snapshot.string(
-                    out, "header", Snapshot.longText(Access.PROGRESS_HEADER.get(screen)));
+            Snapshot.string(out, "header", Snapshot.longText(Access.PROGRESS_HEADER.get(screen)));
             Snapshot.string(out, "stage", Snapshot.longText(Access.PROGRESS_STAGE.get(screen)));
             if (Access.PROGRESS.get(screen) instanceof Integer progress)
                 out.addProperty("progress", progress);

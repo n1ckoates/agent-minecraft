@@ -1,14 +1,13 @@
 package com.nickoates.agentminecraft.preview;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.StringJoiner;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
-
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.StringJoiner;
 
 /** Build-time only. A 26.4 palette can omit the properties of a default state. */
 public final class BlockDefaults {

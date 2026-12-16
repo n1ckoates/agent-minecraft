@@ -1,7 +1,6 @@
 package com.nickoates.agentminecraft;
 
 import com.google.gson.*;
-
 import java.util.ArrayDeque;
 
 /** Bounded, ordered, session-local observations. Clearing never recycles a cursor. */

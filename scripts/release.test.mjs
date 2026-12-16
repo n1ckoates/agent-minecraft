@@ -8,14 +8,34 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 
 import {
-  ConflictError, NpmError, changeTypes, changelogSection, checkMinecraftChange, classifyNpm, cleanup,
-  ensurePublished, finalize, githubClient, integrityOf, npmClient, parseSums, publish, releaseLayout,
-  releaseName, sha256Of, stage, state, uploadOnce, verifyLocal, waitVisible,
+  ConflictError,
+  NpmError,
+  changeTypes,
+  changelogSection,
+  checkMinecraftChange,
+  classifyNpm,
+  cleanup,
+  ensurePublished,
+  finalize,
+  githubClient,
+  integrityOf,
+  npmClient,
+  parseSums,
+  publish,
+  releaseLayout,
+  releaseName,
+  sha256Of,
+  stage,
+  state,
+  uploadOnce,
+  verifyLocal,
+  waitVisible,
 } from './release.mjs';
 
 const VERSION = '0.2.0';
 const MANIFEST = { name: 'agent-minecraft', version: VERSION, minecraft: { version: '26.4', java: 25 } };
-const CHANGELOG = '# Changelog\n\n## 0.3.0\n\nLater.\n\n## 0.2.0\n\n### Features\n\nFirst release.\n\n## 0.1.0\n\nOld.\n';
+const CHANGELOG =
+  '# Changelog\n\n## 0.3.0\n\nLater.\n\n## 0.2.0\n\n### Features\n\nFirst release.\n\n## 0.1.0\n\nOld.\n';
 const quiet = () => {};
 const noSleep = async () => {};
 
@@ -28,13 +48,17 @@ function fakeGithub({ tags = {}, releases = [] } = {}) {
     releases,
     calls: [],
     failUploads: new Map(), // name -> number of failures (asset still lands if acceptAnyway)
-    async tagCommit(tag) { return gh.tags[tag] ?? null; },
+    async tagCommit(tag) {
+      return gh.tags[tag] ?? null;
+    },
     async createTag(tag, sha) {
       gh.calls.push(['createTag', tag, sha]);
       if (gh.tags[tag]) throw new Error('Reference already exists');
       gh.tags[tag] = sha;
     },
-    async findRelease(tag) { return gh.releases.find((r) => r.tag_name === tag) ?? null; },
+    async findRelease(tag) {
+      return gh.releases.find((r) => r.tag_name === tag) ?? null;
+    },
     async createRelease(data) {
       const release = { id: nextId++, assets: [], upload_url: 'https://uploads/x{?name,label}', ...data };
       gh.releases.push(release);
@@ -47,13 +71,16 @@ function fakeGithub({ tags = {}, releases = [] } = {}) {
       gh.calls.push(['updateRelease', id, data]);
       return release;
     },
-    async listAssets(id) { return gh.releases.find((r) => r.id === id).assets.map(({ data, ...a }) => a); },
+    async listAssets(id) {
+      return gh.releases.find((r) => r.id === id).assets.map(({ data, ...a }) => a);
+    },
     async uploadAsset(release, name, data) {
       const target = gh.releases.find((r) => r.id === release.id);
       const fail = gh.failUploads.get(name);
       if (fail?.count > 0) {
         fail.count--;
-        if (fail.landed) target.assets.push({ id: nextId++, name, size: data.length, state: 'uploaded', data: Buffer.from(data) });
+        if (fail.landed)
+          target.assets.push({ id: nextId++, name, size: data.length, state: 'uploaded', data: Buffer.from(data) });
         throw new Error('upload connection reset');
       }
       if (target.assets.some((a) => a.name === name)) throw new Error(`422 ${name} already_exists`);
@@ -67,10 +94,15 @@ function fakeGithub({ tags = {}, releases = [] } = {}) {
       gh.calls.push(['delete', id]);
     },
     async downloadAsset(id) {
-      for (const r of gh.releases) { const a = r.assets.find((x) => x.id === id); if (a) return a.data; }
+      for (const r of gh.releases) {
+        const a = r.assets.find((x) => x.id === id);
+        if (a) return a.data;
+      }
       throw new Error(`no asset ${id}`);
     },
-    asset(tag, name) { return gh.releases.find((r) => r.tag_name === tag)?.assets.find((a) => a.name === name); },
+    asset(tag, name) {
+      return gh.releases.find((r) => r.tag_name === tag)?.assets.find((a) => a.name === name);
+    },
   };
   return gh;
 }
@@ -88,7 +120,10 @@ function fakeNpm({ delay = 0, registry = {} } = {}) {
       if (npm.viewErrors.length) throw npm.viewErrors.shift();
       const entry = npm.registry[`${name}@${version}`];
       if (!entry) return null;
-      if (entry.polls > 0) { entry.polls--; return null; }
+      if (entry.polls > 0) {
+        entry.polls--;
+        return null;
+      }
       return entry.integrity;
     },
     async publish(file) {
@@ -98,7 +133,11 @@ function fakeNpm({ delay = 0, registry = {} } = {}) {
       npm.attempts.push(spec);
       const step = npm.script.shift() ?? 'ok';
       const accept = () => {
-        if (npm.registry[spec]) throw new NpmError('E403 You cannot publish over the previously published versions', { code: 'E403', kind: 'exists' });
+        if (npm.registry[spec])
+          throw new NpmError('E403 You cannot publish over the previously published versions', {
+            code: 'E403',
+            kind: 'exists',
+          });
         npm.registry[spec] = { integrity: integrityOf(data), polls: npm.delay };
         npm.published.push(spec);
       };
@@ -142,9 +181,16 @@ async function buildRelease({ version = VERSION, seed = 'a', mutate } = {}) {
   await fs.writeFile(path.join(dir, 'bin', 'SHA256SUMS'), sums);
   for (const pkg of layout.packages) {
     const manifest = { name: pkg.name, version, description: seed };
-    if (!pkg.native) manifest.optionalDependencies = Object.fromEntries(layout.packages.filter((p) => p.native).map((p) => [p.name, version]));
+    if (!pkg.native)
+      manifest.optionalDependencies = Object.fromEntries(
+        layout.packages.filter((p) => p.native).map((p) => [p.name, version]),
+      );
     await mutate?.(pkg, manifest);
-    await packTarball(path.join(dir, 'npm', pkg.file), manifest, pkg.native && path.join(dir, 'bin', path.basename(pkg.file, '.tgz')));
+    await packTarball(
+      path.join(dir, 'npm', pkg.file),
+      manifest,
+      pkg.native && path.join(dir, 'bin', path.basename(pkg.file, '.tgz')),
+    );
   }
   return dir;
 }
@@ -157,17 +203,27 @@ async function stagedRelease(options) {
 }
 
 function publishArgs(github, npm, workdir, extra = {}) {
-  return { github, npm, manifest: MANIFEST, workdir, timeoutMs: 60000, log: quiet, sleep: noSleep, runId: '1', ...extra };
+  return {
+    github,
+    npm,
+    manifest: MANIFEST,
+    workdir,
+    timeoutMs: 60000,
+    log: quiet,
+    sleep: noSleep,
+    runId: '1',
+    ...extra,
+  };
 }
 
 // --- pure helpers ------------------------------------------------------------
 
 test('layout names the platform packages, staging assets and binaries', () => {
   const layout = releaseLayout('agent-minecraft', VERSION);
-  assert.deepEqual(layout.packages.map((p) => p.name), [
-    '@agent-minecraft/darwin-arm64', '@agent-minecraft/darwin-x64',
-    '@agent-minecraft/linux-x64', 'agent-minecraft',
-  ]);
+  assert.deepEqual(
+    layout.packages.map((p) => p.name),
+    ['@agent-minecraft/darwin-arm64', '@agent-minecraft/darwin-x64', '@agent-minecraft/linux-x64', 'agent-minecraft'],
+  );
   assert.equal(layout.packages.at(-1).asset, 'npm-agent-minecraft.tgz');
   assert.equal(layout.packages[0].marker, 'npm-agent-minecraft-darwin-arm64.publish.json');
   assert.ok(layout.assets.includes('SHA256SUMS'));
@@ -203,12 +259,19 @@ test('a changed minecraft.version needs a major change file', () => {
 });
 
 test('npm failures are classified', () => {
-  assert.equal(classifyNpm('npm error code E403\nnpm error 403 You cannot publish over the previously published versions: 0.2.0.').kind, 'exists');
+  assert.equal(
+    classifyNpm('npm error code E403\nnpm error 403 You cannot publish over the previously published versions: 0.2.0.')
+      .kind,
+    'exists',
+  );
   assert.equal(classifyNpm('npm error code EPUBLISHCONFLICT').kind, 'exists');
   assert.equal(classifyNpm('npm error code E503\nService Unavailable').kind, 'transient');
   assert.equal(classifyNpm('npm error code ECONNRESET').kind, 'transient');
   assert.equal(classifyNpm('', 1, 'SIGTERM').kind, 'transient');
-  assert.equal(classifyNpm('npm error code E404\nnpm error 404 Not Found - PUT https://registry.npmjs.org/x').kind, 'fatal');
+  assert.equal(
+    classifyNpm('npm error code E404\nnpm error 404 Not Found - PUT https://registry.npmjs.org/x').kind,
+    'fatal',
+  );
   assert.equal(classifyNpm('npm error code ENEEDAUTH').kind, 'fatal');
   assert.equal(classifyNpm('npm error code E403\nnpm error 403 Forbidden').kind, 'fatal');
 });
@@ -241,10 +304,23 @@ test('npm client reads integrity and treats missing versions as absent', async (
 });
 
 test('npm client publishes public tarballs with no automatic PUT retries', async () => {
-  const { run, calls } = fakeRun([{}, { code: 1, stderr: 'npm error code E403\nnpm error 403 You cannot publish over the previously published versions' }]);
+  const { run, calls } = fakeRun([
+    {},
+    { code: 1, stderr: 'npm error code E403\nnpm error 403 You cannot publish over the previously published versions' },
+  ]);
   const npm = npmClient({ run });
   await npm.publish('/x/a.tgz');
-  assert.deepEqual(calls[0], ['npm', 'publish', '/x/a.tgz', '--access', 'public', '--fetch-retries=0', '--tag', 'latest', '--ignore-scripts']);
+  assert.deepEqual(calls[0], [
+    'npm',
+    'publish',
+    '/x/a.tgz',
+    '--access',
+    'public',
+    '--fetch-retries=0',
+    '--tag',
+    'latest',
+    '--ignore-scripts',
+  ]);
   await assert.rejects(npm.publish('/x/a.tgz'), (e) => e.kind === 'exists');
 });
 
@@ -255,13 +331,21 @@ test('GitHub client finds draft releases by tag, dereferences tags and retries r
   let flaky = 1;
   const fetch = async (url, init) => {
     requests.push([init.method, url]);
-    const json = (status, body) => ({ ok: status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
+    const json = (status, body) => ({
+      ok: status < 300,
+      status,
+      json: async () => body,
+      text: async () => JSON.stringify(body),
+    });
     if (url.endsWith('/git/ref/tags/v0.2.0')) return json(200, { object: { type: 'tag', sha: 'tagobj' } });
     if (url.endsWith('/git/tags/tagobj')) return json(200, { object: { type: 'commit', sha: 'c0ffee' } });
     if (url.endsWith('/git/ref/tags/v9.9.9')) return json(404, { message: 'Not Found' });
     if (url.includes('/releases?')) {
       if (flaky-- > 0) return json(502, {});
-      return json(200, [{ id: 1, tag_name: 'v0.1.0', draft: false }, { id: 2, tag_name: 'v0.2.0', draft: true }]);
+      return json(200, [
+        { id: 1, tag_name: 'v0.1.0', draft: false },
+        { id: 2, tag_name: 'v0.2.0', draft: true },
+      ]);
     }
     throw new Error(`unexpected ${url}`);
   };
@@ -286,11 +370,21 @@ test('uploads that GitHub accepted without confirming are not repeated', async (
 
 test('state: no tag releases from the pushed commit', async () => {
   const result = await state({ github: fakeGithub(), manifest: MANIFEST, headSha: 'head' });
-  assert.deepEqual(result, { version: VERSION, tag: 'v0.2.0', minecraft: '26.4', state: 'release', sha: 'head', resume: false });
+  assert.deepEqual(result, {
+    version: VERSION,
+    tag: 'v0.2.0',
+    minecraft: '26.4',
+    state: 'release',
+    sha: 'head',
+    resume: false,
+  });
 });
 
 test('state: an incomplete tag resumes from the tagged commit', async () => {
-  const github = fakeGithub({ tags: { 'v0.2.0': 'tagged' }, releases: [{ id: 1, tag_name: 'v0.2.0', draft: true, assets: [] }] });
+  const github = fakeGithub({
+    tags: { 'v0.2.0': 'tagged' },
+    releases: [{ id: 1, tag_name: 'v0.2.0', draft: true, assets: [] }],
+  });
   const result = await state({ github, manifest: MANIFEST, headSha: 'head' });
   assert.equal(result.state, 'release');
   assert.equal(result.sha, 'tagged');
@@ -298,7 +392,10 @@ test('state: an incomplete tag resumes from the tagged commit', async () => {
 });
 
 test('state: a tag with a published release is released', async () => {
-  const github = fakeGithub({ tags: { 'v0.2.0': 'tagged' }, releases: [{ id: 1, tag_name: 'v0.2.0', draft: false, assets: [] }] });
+  const github = fakeGithub({
+    tags: { 'v0.2.0': 'tagged' },
+    releases: [{ id: 1, tag_name: 'v0.2.0', draft: false, assets: [] }],
+  });
   assert.equal((await state({ github, manifest: MANIFEST, headSha: 'head' })).state, 'released');
 });
 
@@ -308,17 +405,32 @@ test('verifyLocal rejects inconsistent builds', async () => {
   const good = await buildRelease();
   await verifyLocal(good, MANIFEST);
 
-  const wrongVersion = await buildRelease({ mutate: (pkg, m) => { if (pkg.native) m.version = '0.1.9'; } });
+  const wrongVersion = await buildRelease({
+    mutate: (pkg, m) => {
+      if (pkg.native) m.version = '0.1.9';
+    },
+  });
   await assert.rejects(verifyLocal(wrongVersion, MANIFEST), /expected @agent-minecraft\/darwin-arm64@0\.2\.0/);
 
-  const loosePin = await buildRelease({ mutate: (pkg, m) => { if (!pkg.native) m.optionalDependencies['@agent-minecraft/linux-x64'] = '^0.2.0'; } });
+  const loosePin = await buildRelease({
+    mutate: (pkg, m) => {
+      if (!pkg.native) m.optionalDependencies['@agent-minecraft/linux-x64'] = '^0.2.0';
+    },
+  });
   await assert.rejects(verifyLocal(loosePin, MANIFEST), /exactly 0\.2\.0/);
 
-  const scripts = await buildRelease({ mutate: (pkg, m) => { m.scripts = { postinstall: 'x' }; } });
+  const scripts = await buildRelease({
+    mutate: (pkg, m) => {
+      m.scripts = { postinstall: 'x' };
+    },
+  });
   await assert.rejects(verifyLocal(scripts, MANIFEST), /lifecycle scripts/);
 
-  const replaced = await buildRelease({seed: 'other'});
-  await fs.copyFile(path.join(replaced, 'npm', 'agent-minecraft-linux-x64.tgz'), path.join(good, 'npm', 'agent-minecraft-linux-x64.tgz'));
+  const replaced = await buildRelease({ seed: 'other' });
+  await fs.copyFile(
+    path.join(replaced, 'npm', 'agent-minecraft-linux-x64.tgz'),
+    path.join(good, 'npm', 'agent-minecraft-linux-x64.tgz'),
+  );
   await assert.rejects(verifyLocal(good, MANIFEST), /different binary/);
 
   const tampered = await buildRelease();
@@ -342,7 +454,15 @@ test('stage reuses a complete draft instead of uploading a rebuild', async () =>
   const { github } = await stagedRelease({ seed: 'first' });
   const before = github.asset('v0.2.0', 'npm-agent-minecraft.tgz').data;
   const rebuilt = await buildRelease({ seed: 'second' });
-  const result = await stage({ github, dir: rebuilt, sha: 'abc', manifest: MANIFEST, changelog: CHANGELOG, log: quiet, sleep: noSleep });
+  const result = await stage({
+    github,
+    dir: rebuilt,
+    sha: 'abc',
+    manifest: MANIFEST,
+    changelog: CHANGELOG,
+    log: quiet,
+    sleep: noSleep,
+  });
   assert.equal(result.reused, true);
   assert.deepEqual(github.asset('v0.2.0', 'npm-agent-minecraft.tgz').data, before);
 });
@@ -361,12 +481,18 @@ test('stage refuses a partial draft that records publishes', async () => {
   const github = fakeGithub({ tags: { 'v0.2.0': 'abc' } });
   const release = await github.createRelease({ tag_name: 'v0.2.0', draft: true });
   await github.uploadAsset(release, 'npm-agent-minecraft-linux-x64.publish.json', Buffer.from('{}'));
-  await assert.rejects(stage({ github, dir: await buildRelease(), sha: 'abc', manifest: MANIFEST, changelog: CHANGELOG, log: quiet }), /Manual recovery/);
+  await assert.rejects(
+    stage({ github, dir: await buildRelease(), sha: 'abc', manifest: MANIFEST, changelog: CHANGELOG, log: quiet }),
+    /Manual recovery/,
+  );
 });
 
 test('stage never moves an existing tag', async () => {
   const github = fakeGithub({ tags: { 'v0.2.0': 'other' } });
-  await assert.rejects(stage({ github, dir: await buildRelease(), sha: 'abc', manifest: MANIFEST, changelog: CHANGELOG, log: quiet }), /points to other/);
+  await assert.rejects(
+    stage({ github, dir: await buildRelease(), sha: 'abc', manifest: MANIFEST, changelog: CHANGELOG, log: quiet }),
+    /points to other/,
+  );
   assert.equal(github.releases.length, 0);
 });
 
@@ -383,13 +509,21 @@ test('publish releases every platform package before the root', async () => {
     return value;
   };
   const publishOne = npm.publish.bind(npm);
-  npm.publish = async (file) => { order.push(`publish ${path.basename(file)}`); return publishOne(file); };
+  npm.publish = async (file) => {
+    order.push(`publish ${path.basename(file)}`);
+    return publishOne(file);
+  };
   await publish(publishArgs(github, npm, await tempdir()));
 
   assert.equal(npm.published.length, 4);
   const rootPublish = order.indexOf('publish agent-minecraft.tgz');
-  for (const name of releaseLayout('agent-minecraft', VERSION).packages.filter((p) => p.native).map((p) => p.name)) {
-    assert.ok(order.indexOf(`visible ${name}`) >= 0 && order.indexOf(`visible ${name}`) < rootPublish, `${name} visible before root`);
+  for (const name of releaseLayout('agent-minecraft', VERSION)
+    .packages.filter((p) => p.native)
+    .map((p) => p.name)) {
+    assert.ok(
+      order.indexOf(`visible ${name}`) >= 0 && order.indexOf(`visible ${name}`) < rootPublish,
+      `${name} visible before root`,
+    );
   }
   assert.ok(order.includes('visible agent-minecraft'));
   // A durable record precedes each publish.
@@ -426,7 +560,12 @@ test('retrying during a scan only polls, including when a publish response was l
   npm.script = [{ accept: true, error: new NpmError('E503', { kind: 'transient' }) }];
   npm.viewErrors = [new NpmError('ECONNRESET', { kind: 'transient' })];
   let clock = 0;
-  const args = publishArgs(github, npm, await tempdir(), { now: () => clock, sleep: async (ms) => { clock += ms; } });
+  const args = publishArgs(github, npm, await tempdir(), {
+    now: () => clock,
+    sleep: async (ms) => {
+      clock += ms;
+    },
+  });
   for (let i = 0; i < 2; i++) {
     await assert.rejects(publish(args), /isn't visible/);
     assert.equal(npm.attempts.length, 3);
@@ -457,7 +596,12 @@ test('publish times out while a version is still pending, then resumes', async (
   const { github } = await stagedRelease();
   const npm = fakeNpm({ delay: 1000 });
   let clock = 0;
-  const args = publishArgs(github, npm, await tempdir(), { now: () => clock, sleep: async (ms) => { clock += ms; } });
+  const args = publishArgs(github, npm, await tempdir(), {
+    now: () => clock,
+    sleep: async (ms) => {
+      clock += ms;
+    },
+  });
   await assert.rejects(publish(args), /isn't visible on npm after 1 minute/);
   assert.equal(npm.published.length, 3);
   assert.ok(!npm.published.includes('agent-minecraft@0.2.0'));
@@ -471,12 +615,30 @@ test('publish times out while a version is still pending, then resumes', async (
 
 test('ensurePublished refuses a tarball that differs from an earlier attempt', async () => {
   const pkg = { name: 'x', version: VERSION, integrity: 'sha512-new', file: '/x.tgz' };
-  await assert.rejects(ensurePublished({ npm: fakeNpm(), pkg, record: { integrity: 'sha512-old' }, recordAttempt: assert.fail, log: quiet }), ConflictError);
+  await assert.rejects(
+    ensurePublished({
+      npm: fakeNpm(),
+      pkg,
+      record: { integrity: 'sha512-old' },
+      recordAttempt: assert.fail,
+      log: quiet,
+    }),
+    ConflictError,
+  );
 });
 
 test('waitVisible fails fast on a conflict', async () => {
   const npm = fakeNpm({ registry: { 'x@0.2.0': { integrity: 'sha512-other', polls: 1 } } });
-  await assert.rejects(waitVisible({ npm, pkg: { name: 'x', version: VERSION, integrity: 'sha512-mine' }, timeoutMs: 1e9, sleep: noSleep, log: quiet }), ConflictError);
+  await assert.rejects(
+    waitVisible({
+      npm,
+      pkg: { name: 'x', version: VERSION, integrity: 'sha512-mine' },
+      timeoutMs: 1e9,
+      sleep: noSleep,
+      log: quiet,
+    }),
+    ConflictError,
+  );
 });
 
 // --- finalize ------------------------------------------------------------------
@@ -484,7 +646,10 @@ test('waitVisible fails fast on a conflict', async () => {
 test('finalize publishes the release only once npm serves every package', async () => {
   const { github } = await stagedRelease();
   const npm = fakeNpm();
-  await assert.rejects(finalize({ github, npm, manifest: MANIFEST, log: quiet, sleep: noSleep }), /Run the publish job first/);
+  await assert.rejects(
+    finalize({ github, npm, manifest: MANIFEST, log: quiet, sleep: noSleep }),
+    /Run the publish job first/,
+  );
   assert.equal(github.releases[0].draft, true);
 
   await publish(publishArgs(github, npm, await tempdir()));
@@ -492,7 +657,10 @@ test('finalize publishes the release only once npm serves every package', async 
   const [release] = github.releases;
   assert.equal(release.draft, false);
   assert.equal(release.make_latest, 'true');
-  assert.deepEqual(release.assets.map((a) => a.name).sort(), [...releaseLayout('agent-minecraft', VERSION).binaries, 'SHA256SUMS'].sort());
+  assert.deepEqual(
+    release.assets.map((a) => a.name).sort(),
+    [...releaseLayout('agent-minecraft', VERSION).binaries, 'SHA256SUMS'].sort(),
+  );
 
   // Rerunning is harmless.
   await finalize({ github, npm, manifest: MANIFEST, log: quiet, sleep: noSleep });
@@ -510,7 +678,10 @@ test('GitHub client stages and downloads assets over HTTP', async () => {
     for await (const chunk of req) chunks.push(chunk);
     const body = Buffer.concat(chunks);
     const url = new URL(req.url, 'http://x');
-    const send = (status, value) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)); };
+    const send = (status, value) => {
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(value));
+    };
     assert.equal(req.headers.authorization, 'Bearer secret');
     if (req.method === 'POST' && url.pathname === '/repos/o/r/git/refs') {
       const { ref, sha } = JSON.parse(body);
@@ -523,20 +694,34 @@ test('GitHub client stages and downloads assets over HTTP', async () => {
       return sha ? send(200, { object: { type: 'commit', sha } }) : send(404, {});
     }
     if (req.method === 'POST' && url.pathname === '/repos/o/r/releases') {
-      const release = { id: id++, ...JSON.parse(body), upload_url: `http://127.0.0.1:${server.address().port}/upload/${id - 1}/assets{?name,label}` };
+      const release = {
+        id: id++,
+        ...JSON.parse(body),
+        upload_url: `http://127.0.0.1:${server.address().port}/upload/${id - 1}/assets{?name,label}`,
+      };
       state.releases.push(release);
       return send(201, release);
     }
     if (req.method === 'GET' && url.pathname === '/repos/o/r/releases') return send(200, state.releases);
     if (req.method === 'POST' && url.pathname.startsWith('/upload/')) {
       assert.equal(req.headers['content-type'], 'application/octet-stream');
-      const asset = { id: id++, release: Number(url.pathname.split('/')[2]), name: url.searchParams.get('name'), size: body.length, state: 'uploaded', data: body };
+      const asset = {
+        id: id++,
+        release: Number(url.pathname.split('/')[2]),
+        name: url.searchParams.get('name'),
+        size: body.length,
+        state: 'uploaded',
+        data: body,
+      };
       state.assets.push(asset);
       return send(201, { id: asset.id, name: asset.name });
     }
     if (req.method === 'GET' && /^\/repos\/o\/r\/releases\/\d+\/assets$/.test(url.pathname)) {
       const release = Number(url.pathname.split('/')[5]);
-      return send(200, state.assets.filter((a) => a.release === release).map(({ data, ...a }) => a));
+      return send(
+        200,
+        state.assets.filter((a) => a.release === release).map(({ data, ...a }) => a),
+      );
     }
     if (req.method === 'GET' && url.pathname.startsWith('/repos/o/r/releases/assets/')) {
       assert.equal(req.headers.accept, 'application/octet-stream');
@@ -546,13 +731,20 @@ test('GitHub client stages and downloads assets over HTTP', async () => {
     }
     if (req.method === 'DELETE' && url.pathname.startsWith('/repos/o/r/releases/assets/')) {
       state.assets = state.assets.filter((a) => a.id !== Number(url.pathname.split('/').pop()));
-      res.writeHead(204); return res.end();
+      res.writeHead(204);
+      return res.end();
     }
     send(404, { message: `unexpected ${req.method} ${req.url}` });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   try {
-    const github = githubClient({ token: 'secret', repo: 'o/r', api: `http://127.0.0.1:${server.address().port}`, sleep: noSleep, log: quiet });
+    const github = githubClient({
+      token: 'secret',
+      repo: 'o/r',
+      api: `http://127.0.0.1:${server.address().port}`,
+      sleep: noSleep,
+      log: quiet,
+    });
     const dir = await buildRelease();
     await stage({ github, dir, sha: 'abc', manifest: MANIFEST, changelog: CHANGELOG, log: quiet, sleep: noSleep });
     assert.equal(await github.tagCommit('v0.2.0'), 'abc');

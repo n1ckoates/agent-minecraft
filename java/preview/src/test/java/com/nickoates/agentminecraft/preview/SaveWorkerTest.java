@@ -4,16 +4,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-
-import net.minecraft.nbt.*;
-
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.zip.DeflaterOutputStream;
+import net.minecraft.nbt.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** The requests the Go preview sends for saved worlds and structures. */
 class SaveWorkerTest {
@@ -102,7 +99,8 @@ class SaveWorkerTest {
 
     private static JsonObject run(String json) throws Exception {
         // Round-trip through text, as the worker would print it.
-        return JsonParser.parseString(SaveWorker.run(JsonParser.parseString(json).getAsJsonObject()).toString())
+        return JsonParser.parseString(
+                        SaveWorker.run(JsonParser.parseString(json).getAsJsonObject()).toString())
                 .getAsJsonObject();
     }
 
@@ -196,9 +194,7 @@ class SaveWorkerTest {
         Path nbt = dir.resolve("a.nbt");
         NbtIo.writeCompressed(structure, nbt);
         var export =
-                run(
-                        "{\"op\":\"scan\",\"input\":%s,\"box\":[0,0,0,0,0,0]}"
-                                .formatted(quote(nbt)));
+                run("{\"op\":\"scan\",\"input\":%s,\"box\":[0,0,0,0,0,0]}".formatted(quote(nbt)));
         assertFalse(export.get("world").getAsBoolean());
         assertEquals("[2,1,1]", export.get("size").toString());
         assertFalse(export.has("extent"), "the only block is outside the box");
@@ -228,7 +224,8 @@ class SaveWorkerTest {
         assertEquals(1, result.getAsJsonObject("skipped").get("pig").getAsInt());
         var frame = result.getAsJsonArray("entities").get(0).getAsJsonObject();
         assertEquals("frame", frame.get("kind").getAsString());
-        assertEquals("minecraft:filled_map", frame.getAsJsonObject("item").get("model").getAsString());
+        assertEquals(
+                "minecraft:filled_map", frame.getAsJsonObject("item").get("model").getAsString());
         assertEquals(1, frame.get("facing").getAsInt());
     }
 

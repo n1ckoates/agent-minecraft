@@ -2,9 +2,8 @@ package com.nickoates.agentminecraft;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
+import org.junit.jupiter.api.Test;
 
 class PrivateAccessTest {
     @SuppressWarnings("unused")
@@ -34,8 +33,12 @@ class PrivateAccessTest {
         var count = access.field("counts", Target.class, "count", int.class);
         var names = access.method("names", Target.class, "names", List.class);
         var fail = access.method("names", Target.class, "fail", String.class);
-        var flag = access.field("inner", access.nested("inner", Target.class, "Inner"), "flag",
-                boolean.class);
+        var flag =
+                access.field(
+                        "inner",
+                        access.nested("inner", Target.class, "Inner"),
+                        "flag",
+                        boolean.class);
         access.require("test");
         assertNull(access.report("test"));
 
@@ -55,15 +58,19 @@ class PrivateAccessTest {
         var gone = access.field("labels", Target.class, "gone", String.class);
         access.field("labels", Target.class, "count", String.class);
         access.method("names", Target.class, "names", List.class, int.class);
-        var orphan = access.field("inner", access.nested("inner", Target.class, "Missing"), "x",
-                Object.class);
+        var orphan =
+                access.field(
+                        "inner",
+                        access.nested("inner", Target.class, "Missing"),
+                        "x",
+                        Object.class);
 
         assertEquals(List.of("labels", "names", "inner"), List.copyOf(access.problems().keySet()));
         assertEquals(2, access.problems().get("labels").size());
         assertFalse(gone.resolved());
         assertFalse(orphan.resolved());
-        IllegalStateException read = assertThrows(IllegalStateException.class,
-                () -> gone.get(new Target()));
+        IllegalStateException read =
+                assertThrows(IllegalStateException.class, () -> gone.get(new Target()));
         assertTrue(read.getMessage().contains("labels"));
 
         String report = access.report("9.9");

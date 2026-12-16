@@ -4,7 +4,6 @@ import com.google.gson.JsonObject;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
-
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
@@ -142,18 +141,17 @@ final class Video {
                             pixels.length);
             try {
                 device.createCommandEncoder().copyTextureToBuffer(texture, buffer, 0, 0);
-                RenderSystem.queueFencedTask(
-                        () -> {
-                            try (buffer;
-                                    var view = buffer.map(true, false)) {
-                                view.data().get(pixels);
-                                frames.add(new Frame(index, pixels));
-                            } catch (Exception e) {
-                                failure = e.toString();
-                            } finally {
-                                reading.decrementAndGet();
-                            }
-                        });
+                RenderSystem.queueFencedTask(() -> {
+                    try (buffer;
+                            var view = buffer.map(true, false)) {
+                        view.data().get(pixels);
+                        frames.add(new Frame(index, pixels));
+                    } catch (Exception e) {
+                        failure = e.toString();
+                    } finally {
+                        reading.decrementAndGet();
+                    }
+                });
             } catch (Exception e) {
                 buffer.close();
                 throw e;
@@ -167,12 +165,11 @@ final class Video {
     CompletableFuture<JsonObject> stop() {
         end = Math.max(last + 1, (int) Math.ceil((System.nanoTime() - started) * fps / 1e9));
         result.orTimeout(25, TimeUnit.SECONDS)
-                .exceptionally(
-                        error -> {
-                            failure = "Encoder timed out";
-                            encoder.destroyForcibly();
-                            return null;
-                        });
+                .exceptionally(error -> {
+                    failure = "Encoder timed out";
+                    encoder.destroyForcibly();
+                    return null;
+                });
         return result;
     }
 

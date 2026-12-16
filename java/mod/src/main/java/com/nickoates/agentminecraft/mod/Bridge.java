@@ -1,19 +1,16 @@
 package com.nickoates.agentminecraft.mod;
 
 import com.google.gson.*;
-
 import com.nickoates.agentminecraft.ControlSocket;
 import com.nickoates.agentminecraft.ControlSocket.Request;
 import com.nickoates.agentminecraft.Protocol.*;
-
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.TitleScreen;
-
 import java.io.*;
 import java.nio.file.*;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
 
 /**
  * Schedules requests from the private control socket on the game thread. One request runs at a
@@ -46,14 +43,13 @@ public final class Bridge {
             Thread.ofPlatform()
                     .daemon()
                     .name("agent-minecraft-control")
-                    .start(
-                            () -> {
-                                try {
-                                    control.serve(socket);
-                                } catch (IOException e) {
-                                    throw new UncheckedIOException(e);
-                                }
-                            });
+                    .start(() -> {
+                        try {
+                            control.serve(socket);
+                        } catch (IOException e) {
+                            throw new UncheckedIOException(e);
+                        }
+                    });
         }
         tick++;
         Events.update(mc, tick);
