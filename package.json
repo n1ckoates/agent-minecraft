@@ -1,6 +1,6 @@
 {
   "name": "agent-minecraft",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Control real Minecraft Java clients and preview builds, items and shaders offline.",
   "license": "MIT",
@@ -11,7 +11,15 @@
   "bin": {
     "agent-minecraft": "bin/agent-minecraft.cjs"
   },
-  "keywords": ["minecraft", "agent", "cli", "fabric", "automation", "rendering", "resource-pack"],
+  "keywords": [
+    "minecraft",
+    "agent",
+    "cli",
+    "fabric",
+    "automation",
+    "rendering",
+    "resource-pack"
+  ],
   "minecraft": {
     "version": "26.4",
     "sha1": "bd4b52d05a8ff49bef228d21b9ea5f60fda1d70a",
