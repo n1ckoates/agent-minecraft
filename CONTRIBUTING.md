@@ -1,0 +1,39 @@
+# Contributing to agent-minecraft
+
+Use Go 1.24+ and the JDK pinned in [package.json](package.json). Test and rebuild from the repository root.
+
+```sh
+(cd cli && go vet ./...)
+./gradlew test installDist
+```
+
+Relaunch clients after rebuilding. Test changed commands outside the checkout to catch relative path bugs.
+
+## Design
+
+- Go manages the launcher cache and starts Java. Use the installer’s ordered classpath. Globbing JARs can mix Minecraft versions.
+- Java handles tick scheduling and observations. Give each session a private socket and game directory. Keep fixtures and tool state outside the cache.
+- Previews run independently of live sessions. Distinguish approximate models from Minecraft shader output.
+- Leave filtering and aggregation to shell tools and project-specific scenarios to consuming projects.
+
+## Documenting and packaging changes
+
+Update CLI help, the [agent skill](skills/agent-minecraft/SKILL.md) and relevant docs. Add one [changeset](docs/releases.md#describing-changes) per user-visible change.
+
+Follow the [packaging checks](docs/releases.md#local-checks). Ship only project code, docs and generated metadata. Leave versioning and publishing to CI.
+
+## Minecraft upgrades
+
+Run `./gradlew updateMinecraft` separately. Review `package.json` and the generated major changeset. Select the pinned JDK, rebuild and check `agent-minecraft --version` outside the checkout.
+
+Fix public API changes at compile time. Keep private lookups in `Access.java` with a feature group and expected type. Keep mixin targets required.
+
+Smoke tests need a desktop with FFmpeg, Vulkan and OpenGL. Start a disposable offline server on loopback for the multiplayer check and substitute its port.
+
+```sh
+./gradlew :smokeTest
+./gradlew :smokeTest -Pserver=127.0.0.1:25587
+./gradlew :preview:smokeTest
+```
+
+Review the report, log and captures in `build/smoke/<session>/`. Inspect `preview/build/smoke/contact-sheet.png` before changing tolerances and verify previews with a real pack outside the checkout.
