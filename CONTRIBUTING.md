@@ -39,7 +39,16 @@ AGENT_MINECRAFT_BIN="$PWD/../build/install/agent-minecraft/bin/agent-minecraft" 
 - Java handles tick scheduling and observations. Give each session a private socket and game directory. Keep fixtures and tool state outside the cache.
 - Go parses CLI syntax and sends typed requests. Java checks values against game rules. Each top-level request carries a protocol version `v`. The client rejects unsupported versions. Never resend a request after connecting. [protocol-cases.json](java/mod/src/test/resources/protocol-cases.json) holds the cases both test suites check.
 - Previews run independently of live sessions. Distinguish approximate models from Minecraft shader output.
-- Leave filtering and aggregation to shell tools and project-specific scenarios to consuming projects.
+
+## API design philosophy
+
+agent-minecraft should give agents a small set of commands that they can combine themselves. Before adding a command or flag, try the task with the existing CLI and ordinary shell tools. Keep project-specific scenarios in consuming projects.
+
+- Prefer one clear way to do each thing. Choose the best default for the common case. If a better design makes an old command, flag or default redundant, change or remove it. Breaking changes are fine when they simplify the API.
+- Return compact, predictable JSON. Give each fact one place in the output and use consistent names, units and indexing across commands. Keep routine responses small enough for an agent to read directly.
+- Leave filtering and aggregation to shell tools. For example, to list sounds, pipe `agent-minecraft events` through `jq '.events[] | select(.type == "sound")'`. A filter in the CLI makes sense when it saves substantial work at the source, such as avoiding the cost of serializing every block in a large region.
+- Keep timing-sensitive work in the client. `wait sound` can check every tick and coordinate with other steps in a batch. A shell pipeline over past events serves a different purpose.
+- Offer a higher-level operation alongside raw inputs when it saves significant time or context, or makes mistakes less likely. For example, setting a game option directly avoids navigating several menus, but raw inputs still let agents test the menus themselves.
 
 ## Formatting and linting
 
