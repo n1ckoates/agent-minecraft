@@ -267,6 +267,10 @@ func TestFlatEffectAndCheckThroughTheWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	client := filepath.Join(dir, "client.jar")
+	zipFile(t, client, nil)
+	h = newHarness(t, client)
+	h.lookJava = func() (string, error) { return java, nil }
 	if err := h.run([]string{"check", "--pack", "pack"}); err != nil {
 		t.Fatal(err)
 	}
@@ -289,5 +293,20 @@ func TestFlatEffectAndCheckThroughTheWorker(t *testing.T) {
 	}
 	if leftovers, _ := os.ReadDir(scratch); len(leftovers) > 0 {
 		t.Fatalf("left scratch files %v", leftovers)
+	}
+}
+
+func TestReferenceAndCodecFailuresAreReportedTogether(t *testing.T) {
+	dir := t.TempDir()
+	client := filepath.Join(dir, "client.jar")
+	zipFile(t, client, nil)
+	pack := filepath.Join(dir, "pack.zip")
+	zipFile(t, pack, map[string][]byte{
+		"assets/demo/models/item/missing.json": []byte(`{"parent":"demo:item/absent"}`),
+	})
+	job := EffectJob{Dir: dir, Pack: pack, ClientJar: client}
+	_, err := checkReferences(job, nil, errors.New("bad shader"))
+	if err == nil || !strings.Contains(err.Error(), "bad shader") || !strings.Contains(err.Error(), "demo:item/absent") {
+		t.Fatalf("combined check: %v", err)
 	}
 }
