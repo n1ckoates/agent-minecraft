@@ -5,12 +5,12 @@ Clients render with their windows hidden by default. Add `--headed` at launch wh
 ## Prepare
 
 1. Identify an observable claim and the smallest action that should establish it. Keep ordinary unit tests separate.
-2. Use a trusted, disposable, loopback-only offline server supplied by the project. Read the project's instructions first. Launch it separately if needed. Never change authentication on a live server, accept a EULA for someone, or use personal credentials. The client automatically accepts the test server's resource packs.
+2. Use a trusted, disposable, loopback-only offline server supplied by the project. Read the project's instructions first. Launch it separately if needed. Never change authentication on a live server. The client automatically accepts the test server's resource packs.
 3. Run `agent-minecraft sessions`. Pick a fresh session name and a unique player name per client. Use the same session prefix on every command. Do not take over someone else's running session.
 
 ## Drive one player
 
-Run this in a persistent command session. In Codex, use a short yield and keep the returned command session open. The launcher prints JSON when ready and stays alive until close.
+Run this in a persistent command session. The launcher prints JSON when ready and stays alive until close.
 
 ```sh
 agent-minecraft --session scout launch --foreground --player Scout
@@ -30,7 +30,7 @@ agent-minecraft --session scout screenshot build/scout.png
 - `connect` waits for player control. Plugins may still be loading. Wait for a project signal such as `wait item example:camera`, `wait effect example:finder` or `wait chat 'Welcome'`. For a server pack also use `wait pack`. Recover using `reconnect`, or `disconnect` before switching servers.
 - `slot 1` selects the first hotbar slot. `use` right-clicks, `attack` left-clicks, and `command 'example start'` sends a slash command with the player's permissions. Confirm the outcome separately. Acknowledgement only means the client attempted the action.
 - To catch a short effect, use `batch --bail "use" "wait ticks 15" "screenshot build/shot.png"`. Tune the delay for the effect. Separate CLI calls cannot guarantee tick spacing. For a server-driven event, start a wait on each client before triggering it.
-- Inspect PNGs with an image viewer. For multiplayer, compare snapshots from different sessions and check entity profiles and equipment. A tracked entity can be behind a wall. The `visible` field checks line of sight and invisibility, ignoring camera direction. A shader can still show a frozen image after the entity disappears.
+- Inspect PNGs with an image viewer. For multiplayer, compare snapshots from different sessions and check entity profiles and equipment. A tracked entity can be behind a wall. The `visible` field checks line of sight and invisibility, ignoring camera direction.
 - A failed wait or absent field deserves a snapshot, screenshot and session log check. Check `entitiesOmitted` before claiming an entity never arrived. Report the actions taken, specific observations, and what remains unverified.
 
 ## Inspect and interact
@@ -69,5 +69,3 @@ agent-minecraft --session scout record stop
 Always run `record stop` if you started recording, even when a batch fails. Run `agent-minecraft --session scout close` for every client you launched, even after failures. Collect foreground command exits. Stop only the disposable server you started. Keep game data, screenshots and logs local unless sharing is authorized.
 
 The installer shares verified Minecraft files with the official launcher. For experiments or conflicts, set `MINECRAFT_HOME` to an absolute scratch directory. Leave personal launcher files alone.
-
-If the target release differs, check the consuming project’s requirements before updating the tool. See [Minecraft upgrades](https://github.com/n1ckoates/agent-minecraft/blob/main/AGENTS.md#minecraft-upgrades) for release updates and manual smoke checks.
