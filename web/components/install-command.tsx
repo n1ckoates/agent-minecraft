@@ -1,8 +1,8 @@
-'use client';
+"use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-const command = 'npm install -g agent-minecraft';
+const command = "npm install -g agent-minecraft";
 
 // Clipboard support never changes, and the server can't copy anything.
 const subscribe = () => () => {};
@@ -11,26 +11,30 @@ const serverClipboard = () => false;
 
 export default function InstallCommand() {
   const code = useRef<HTMLElement>(null);
-  const clipboard = useSyncExternalStore(subscribe, clipboardAvailable, serverClipboard);
+  const clipboard = useSyncExternalStore(
+    subscribe,
+    clipboardAvailable,
+    serverClipboard
+  );
   const [blocked, setBlocked] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState("");
   const canCopy = clipboard && !blocked;
 
   useEffect(() => {
     if (!message) return;
-    const timer = setTimeout(() => setMessage(''), 2400);
+    const timer = setTimeout(() => setMessage(""), 2400);
     return () => clearTimeout(timer);
   }, [message]);
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(command);
-      setMessage('Copied');
+      setMessage("Copied");
     } catch {
       // Let the user copy the command manually if clipboard access is blocked.
       setBlocked(true);
       if (code.current) window.getSelection()?.selectAllChildren(code.current);
-      setMessage('Copy the selected command');
+      setMessage("Copy the selected command");
     }
   }
 
@@ -38,7 +42,12 @@ export default function InstallCommand() {
     <div className="install">
       <code ref={code}>{command}</code>
       {canCopy && (
-        <button type="button" onClick={copy} aria-label="Copy install command" title="Copy install command">
+        <button
+          type="button"
+          onClick={copy}
+          aria-label="Copy install command"
+          title="Copy install command"
+        >
           <svg
             viewBox="0 0 24 24"
             fill="none"
