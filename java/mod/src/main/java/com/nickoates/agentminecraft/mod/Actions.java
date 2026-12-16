@@ -147,9 +147,7 @@ final class Actions {
                         releaseAll();
                         Inputs.releaseAll(mc);
                     } else {
-                        KeyMapping key = Inputs.key(mc, c.key());
-                        for (String name : List.copyOf(held.keySet()))
-                            if (held.get(name) == key) release(name);
+                        releaseMapping(Inputs.key(mc, c.key()));
                     }
                     return done();
                 }
@@ -210,6 +208,14 @@ final class Actions {
             return done();
         }
 
+        // Each option owns one KeyMapping, so identity names the option.
+        @SuppressWarnings("ReferenceEquality")
+        private static void releaseMapping(KeyMapping key) {
+            for (String name : List.copyOf(held.keySet())) if (held.get(name) == key) release(name);
+        }
+
+        // Each option owns one KeyMapping, so identity names the option.
+        @SuppressWarnings("ReferenceEquality")
         private static void hold(Minecraft mc, String name, Runnable use, Runnable attack) {
             KeyMapping key = Inputs.key(mc, name);
             if (!held.containsValue(key) && held.putIfAbsent(name, key) == null) {
@@ -297,7 +303,6 @@ final class Actions {
         Path dir = Bridge.directory();
         var result = new CompletableFuture<JsonObject>();
         captures.incrementAndGet();
-        result.whenComplete((value, error) -> captures.decrementAndGet());
         try {
             Screenshot.takeScreenshot(
                     mc.gameRenderer.mainRenderTarget(),
@@ -312,6 +317,8 @@ final class Actions {
                             } catch (Exception e) {
                                 row.addProperty("error", e.toString());
                             }
+                            // Free the slot before the reply can prompt another screenshot.
+                            captures.decrementAndGet();
                             result.complete(row);
                         });
                     });

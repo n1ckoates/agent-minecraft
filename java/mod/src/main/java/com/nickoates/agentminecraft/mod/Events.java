@@ -59,6 +59,8 @@ public final class Events {
     }
 
     // Observe the state after network updates so new entities already have their profiles.
+    // Entity.equals only compares network IDs, which a replacement entity can reuse.
+    @SuppressWarnings("ReferenceEquality")
     static void update(Minecraft mc, long now) {
         tick = now;
         var level = mc.level;

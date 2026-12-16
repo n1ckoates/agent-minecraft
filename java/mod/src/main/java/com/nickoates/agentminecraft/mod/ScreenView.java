@@ -132,6 +132,7 @@ final class ScreenView {
     }
 
     /** Slots of the open container screen, including the player inventory screen, or null. */
+    @SuppressWarnings("ReferenceEquality") // Only the player's own Inventory object is theirs.
     static JsonElement container(Screen screen, LocalPlayer player) {
         if (!(screen instanceof AbstractContainerScreen<?> containerScreen) || player == null)
             return JsonNull.INSTANCE;

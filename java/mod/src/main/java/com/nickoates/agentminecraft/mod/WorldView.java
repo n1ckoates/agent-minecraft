@@ -69,6 +69,7 @@ final class WorldView {
         }
     }
 
+    @SuppressWarnings("ReferenceEquality") // Entity.equals only compares network IDs.
     static JsonElement camera(Minecraft mc, View view) {
         if (view == null) return JsonNull.INSTANCE;
         Camera camera = view.camera();
@@ -92,6 +93,7 @@ final class WorldView {
     }
 
     /** View fields for one entity. Raycasts and projection only; no rendering is triggered. */
+    @SuppressWarnings("ReferenceEquality") // Entity.equals only compares network IDs.
     static void entityView(
             JsonObject out, Minecraft mc, Entity entity, LocalPlayer player, View view) {
         boolean lineOfSight = player.hasLineOfSight(entity);
@@ -344,6 +346,7 @@ final class WorldView {
     // Aiming
 
     /** Aims at {@code point}, or at the centre of the entity with network ID or UUID {@code id}. */
+    @SuppressWarnings("ReferenceEquality") // Entity.equals only compares network IDs.
     static void lookAt(Minecraft mc, Vec3 point, String id) {
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null)

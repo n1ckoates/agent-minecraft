@@ -105,7 +105,7 @@ public final class Inputs {
         String lower = name.toLowerCase(Locale.ROOT);
         if (lower.startsWith("key.")) {
             InputConstants.Key k = InputConstants.getKey(name);
-            if (k != InputConstants.UNKNOWN) return k;
+            if (!InputConstants.UNKNOWN.equals(k)) return k;
         }
         if (lower.startsWith("scancode:"))
             return InputConstants.Type.KEYBOARD.getOrCreate(Integer.parseInt(name.substring(9)));
@@ -148,7 +148,8 @@ public final class Inputs {
 
     /** Split "ctrl+shift+a" into modifiers and the key. */
     private static String chord(String spec, Set<String> flags) {
-        String[] parts = spec.split("\\+");
+        // Empty parts are unknown modifiers. A spec ending in + names its key whole.
+        String[] parts = spec.split("\\+", -1);
         if (parts.length == 1 || spec.endsWith("+")) return spec;
         for (int i = 0; i < parts.length - 1; i++) {
             String m = parts[i].toLowerCase(Locale.ROOT);
@@ -334,7 +335,7 @@ public final class Inputs {
             case "click", "down", "up" -> {
                 int i = 1;
                 int b = InputConstants.MOUSE_BUTTON_LEFT;
-                if (rest.size() > i && !isNumber(rest.get(i)) || rest.size() == 2)
+                if ((rest.size() > i && !isNumber(rest.get(i))) || rest.size() == 2)
                     b = button(rest.get(i++));
                 if (rest.size() != i && rest.size() != i + 2)
                     throw new IllegalArgumentException("Expected BUTTON [X Y]");

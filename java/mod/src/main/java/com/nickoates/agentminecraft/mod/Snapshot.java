@@ -131,6 +131,7 @@ public final class Snapshot {
     }
 
     /** Every tracked entity, nearest first. The cap only applies to pathological entity counts. */
+    @SuppressWarnings("ReferenceEquality") // Entity.equals only compares network IDs.
     private static void addEntities(
             JsonObject out,
             Minecraft mc,

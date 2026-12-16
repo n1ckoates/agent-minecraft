@@ -12,6 +12,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /** GPU copies are scheduled at render time. Only the encoder worker ever waits on FFmpeg. */
 final class Video {
+    // A frame hands its pooled buffer to the encoder without copying. Frames are never compared.
+    @SuppressWarnings("ArrayRecordComponent")
     private record Frame(int index, byte[] rgba) {}
 
     private final BlockingQueue<byte[]> free = new ArrayBlockingQueue<>(4);
@@ -214,7 +216,8 @@ final class Video {
             encoder.destroyForcibly();
             try {
                 Files.deleteIfExists(file);
-            } catch (IOException ignored) {
+            } catch (IOException cleanup) {
+                System.err.println("Could not delete partial recording " + file + ": " + cleanup);
             }
             var error = new JsonObject();
             error.addProperty("error", e + ". See session client.log");

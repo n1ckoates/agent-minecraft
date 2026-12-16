@@ -74,7 +74,7 @@ class PrivateAccessTest {
         assertTrue(read.getMessage().contains("labels"));
 
         String report = access.report("9.9");
-        for (String line : report.split("\n")) assertTrue(line.startsWith(PrivateAccess.PREFIX));
+        report.lines().forEach(line -> assertTrue(line.startsWith(PrivateAccess.PREFIX), line));
         assertTrue(report.contains("Minecraft 9.9 lacks 4 private members"));
         assertTrue(report.contains("Target.gone: not found"));
         assertTrue(report.contains("expected java.lang.String, found int"));
