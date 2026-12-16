@@ -3,12 +3,12 @@
 
 import assert from "node:assert/strict";
 import { execFile, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import zlib from "node:zlib";
 
@@ -77,7 +77,7 @@ const readTarball = async (file) => {
       header
         .subarray(start, start + length)
         .toString("utf-8")
-        .replace(/\0.*$/s, "");
+        .replace(/\0.*$/su, "");
     const prefix = field(345, 155);
     const name = (prefix ? `${prefix}/` : "") + field(0, 100);
     const size = Number.parseInt(field(124, 12).trim() || "0", 8);
@@ -85,6 +85,7 @@ const readTarball = async (file) => {
     const type = field(156, 1);
     const data = tar.subarray(offset + 512, offset + 512 + size);
     if (type === "0" || type === "") {
+      // oxlint-disable-next-line no-bitwise -- keeps the permission bits
       entries[name] = { mode: mode & 0o777, data };
     }
     offset += 512 + Math.ceil(size / 512) * 512;
@@ -178,23 +179,23 @@ test("root manifest is publishable and pins platform packages exactly", () => {
 test("source manifest is validated", () => {
   assert.throws(
     () => rootManifest({ ...source, name: "other" }),
-    /name must be agent-minecraft/
+    /name must be agent-minecraft/u
   );
   assert.throws(
     () => rootManifest({ ...source, version: "^0.2.0" }),
-    /exact semver/
+    /exact semver/u
   );
   assert.throws(
     () => rootManifest({ ...source, bin: { other: "x.js" } }),
-    /bin must map/
+    /bin must map/u
   );
   assert.throws(
     () => rootManifest({ ...source, minecraft: undefined }),
-    /minecraft\.version/
+    /minecraft\.version/u
   );
   assert.throws(
     () => rootManifest({ ...source, dependencies: { a: "1" } }),
-    /dependencies must be empty/
+    /dependencies must be empty/u
   );
   assert.doesNotThrow(() => rootManifest({ ...source, dependencies: {} }));
 });
@@ -244,7 +245,8 @@ for (const name of BUNDLE) {
     await assert.rejects(
       stage({ root, build: fakeBuild }),
       new RegExp(
-        `cli/internal/bundle/${name.replace(".", "\\.")} is missing. Run \\./gradlew test installDist`
+        `cli/internal/bundle/${name.replace(".", "\\.")} is missing. Run \\./gradlew test installDist`,
+        "u"
       )
     );
   });
@@ -256,7 +258,7 @@ test("stage rejects a stale embedded package.json", async (t) => {
     path.join(root, "cli", "internal", "bundle", "package.json"),
     JSON.stringify({ ...source, version: "0.1.0" })
   );
-  await assert.rejects(stage({ root, build: fakeBuild }), /is stale/);
+  await assert.rejects(stage({ root, build: fakeBuild }), /is stale/u);
 });
 
 test("stage builds the checkout cli module directly for every target", async (t) => {
@@ -277,10 +279,8 @@ test("stage builds the checkout cli module directly for every target", async (t)
     builds.map((b) => b.target),
     TARGETS
   );
-  assert.ok(
-    !(await fs.readdir(path.join(root, "build"))).includes("cli"),
-    "nothing is staged in build/cli"
-  );
+  const built = await fs.readdir(path.join(root, "build"));
+  assert.ok(!built.includes("cli"), "nothing is staged in build/cli");
 });
 
 test("stage writes binaries, checksums and repeatable tarballs", async (t) => {
@@ -288,7 +288,8 @@ test("stage writes binaries, checksums and repeatable tarballs", async (t) => {
   const first = await stage({ root, build: fakeBuild });
   const release = path.join(root, "build", "release");
 
-  const bins = (await fs.readdir(path.join(release, "bin"))).sort();
+  const binNames = await fs.readdir(path.join(release, "bin"));
+  const bins = binNames.toSorted();
   assert.deepEqual(bins, [
     "SHA256SUMS",
     "agent-minecraft-darwin-arm64",
@@ -296,10 +297,9 @@ test("stage writes binaries, checksums and repeatable tarballs", async (t) => {
     "agent-minecraft-linux-x64",
   ]);
   for (const bin of bins.slice(1)) {
-    assert.equal(
-      (await fs.stat(path.join(release, "bin", bin))).mode & 0o777,
-      0o755
-    );
+    const { mode } = await fs.stat(path.join(release, "bin", bin));
+    // oxlint-disable-next-line no-bitwise -- keeps the permission bits
+    assert.equal(mode & 0o777, 0o755);
   }
   const sums = await fs.readFile(
     path.join(release, "bin", "SHA256SUMS"),
@@ -319,7 +319,8 @@ test("stage writes binaries, checksums and repeatable tarballs", async (t) => {
     assert.equal(check.status, 0, check.stdout.toString());
   }
 
-  assert.deepEqual((await fs.readdir(path.join(release, "npm"))).sort(), [
+  const tarballs = await fs.readdir(path.join(release, "npm"));
+  assert.deepEqual(tarballs.toSorted(), [
     "agent-minecraft-darwin-arm64.tgz",
     "agent-minecraft-darwin-x64.tgz",
     "agent-minecraft-linux-x64.tgz",
@@ -329,7 +330,7 @@ test("stage writes binaries, checksums and repeatable tarballs", async (t) => {
   const rootTar = await readTarball(
     path.join(release, "npm", "agent-minecraft.tgz")
   );
-  assert.deepEqual(Object.keys(rootTar).sort(), [
+  assert.deepEqual(Object.keys(rootTar).toSorted(), [
     "package/README.md",
     "package/bin/agent-minecraft.cjs",
     "package/package.json",
@@ -347,14 +348,14 @@ test("stage writes binaries, checksums and repeatable tarballs", async (t) => {
     const tar = await readTarball(
       path.join(release, "npm", `agent-minecraft-${key}.tgz`)
     );
-    assert.deepEqual(Object.keys(tar).sort(), [
+    assert.deepEqual(Object.keys(tar).toSorted(), [
       "package/bin/agent-minecraft",
       "package/package.json",
     ]);
     assert.equal(tar["package/bin/agent-minecraft"].mode, 0o755);
     assert.match(
       tar["package/bin/agent-minecraft"].data.toString(),
-      new RegExp(`native ${key}`)
+      new RegExp(`native ${key}`, "u")
     );
     assert.deepEqual(
       JSON.parse(tar["package/package.json"].data),
@@ -395,7 +396,7 @@ test("stage writes binaries, checksums and repeatable tarballs", async (t) => {
 test("skills are required", async (t) => {
   const root = await fixtureRoot(t);
   await fs.rm(path.join(root, "skills"), { recursive: true });
-  await assert.rejects(stage({ root, build: fakeBuild }), /skills is missing/);
+  await assert.rejects(stage({ root, build: fakeBuild }), /skills is missing/u);
 });
 
 test(
@@ -461,30 +462,28 @@ const installed = async (
   return path.join(pkg, "bin", "agent-minecraft.cjs");
 };
 
-const node = (args, options = {}) =>
-  new Promise((resolve) => {
-    const child = spawn(process.execPath, args, {
-      stdio: ["ignore", "pipe", "pipe"],
-      ...options,
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (d) => {
-      stdout += d;
-    });
-    child.stderr.on("data", (d) => {
-      stderr += d;
-    });
-    options.onSpawn?.(child, () => stdout);
-    child.on("close", (code, signal) =>
-      resolve({ code, signal, stdout, stderr })
-    );
+const node = async (args, options = {}) => {
+  const child = spawn(process.execPath, args, {
+    stdio: ["ignore", "pipe", "pipe"],
+    ...options,
   });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (d) => {
+    stdout += d;
+  });
+  child.stderr.on("data", (d) => {
+    stderr += d;
+  });
+  options.onSpawn?.(child, () => stdout);
+  const [code, signal] = await once(child, "close");
+  return { code, signal, stdout, stderr };
+};
 
 test("launcher rejects unsupported platforms", () => {
   assert.throws(
     () => launcher.resolveBinary({ platform: "win32", arch: "x64" }),
-    /does not provide a native CLI for win32 x64.\nSupported platforms: darwin-arm64, darwin-x64, linux-x64/
+    /does not provide a native CLI for win32 x64.\nSupported platforms: darwin-arm64, darwin-x64, linux-x64/u
   );
   assert.throws(
     () => launcher.resolveBinary({ platform: "linux", arch: "ia32" }),
@@ -502,11 +501,12 @@ test("launcher explains a missing platform package", hostOnly, async (t) => {
   assert.match(
     result.stderr,
     new RegExp(
-      `could not find its native CLI package @agent-minecraft/${hostKey}@${VERSION}`
+      `could not find its native CLI package @agent-minecraft/${hostKey}@${VERSION}`,
+      "u"
     )
   );
-  assert.match(result.stderr, /--omit=optional/);
-  assert.match(result.stderr, /npm install --global agent-minecraft@0\.2\.0/);
+  assert.match(result.stderr, /--omit=optional/u);
+  assert.match(result.stderr, /npm install --global agent-minecraft@0\.2\.0/u);
 });
 
 test(
@@ -518,7 +518,7 @@ test(
     assert.equal(result.code, 1);
     assert.match(
       result.stderr,
-      /agent-minecraft 0\.3\.0 found @agent-minecraft\/.*@0\.2\.0/
+      /agent-minecraft 0\.3\.0 found @agent-minecraft\/.*@0\.2\.0/u
     );
   }
 );
@@ -543,9 +543,7 @@ test(
     child.stderr.on("data", (d) => {
       stderr += d;
     });
-    const [code] = await new Promise((resolve) =>
-      child.on("close", (...a) => resolve(a))
-    );
+    const [code] = await once(child, "close");
     assert.equal(code, 7);
     assert.equal(stdout, "a b||--x=1|\nin:hello\n");
     assert.equal(stderr, "err\n");

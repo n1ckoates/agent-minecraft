@@ -18,12 +18,15 @@
 // rerun: it resumes from what GitHub and npm already hold. Uses only the Node
 // standard library, the npm CLI and tar.
 
+// oxlint-disable max-classes-per-file -- each client defines its own error type
+
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { setTimeout as sleepFor } from "node:timers/promises";
+import { promisify } from "node:util";
 
 import { platformName, TARGETS, targetKey } from "./package.mjs";
 
@@ -46,7 +49,7 @@ export const releaseLayout = (root, version) => {
   ].map((p) => ({
     ...p,
     asset: `${STAGING_PREFIX}${p.file}`,
-    marker: `${STAGING_PREFIX}${p.file.replace(/\.tgz$/, "")}.publish.json`,
+    marker: `${STAGING_PREFIX}${p.file.replace(/\.tgz$/u, "")}.publish.json`,
   }));
   const binaries = TARGETS.map((target) => `${root}-${targetKey(target)}`);
   return {
@@ -72,11 +75,11 @@ export const parseSums = (text) => {
     if (!line.trim()) {
       continue;
     }
-    const match = /^([0-9a-f]{64}) [ *](.+)$/.exec(line);
+    const match = /^(?<sha>[0-9a-f]{64}) [ *](?<file>.+)$/u.exec(line);
     if (!match) {
       throw new Error(`SHA256SUMS has an unreadable line: ${line}`);
     }
-    sums.set(match[2], match[1]);
+    sums.set(match.groups.file, match.groups.sha);
   }
   return sums;
 };
@@ -84,7 +87,10 @@ export const parseSums = (text) => {
 // The section of CHANGELOG.md for one version, without its heading.
 export const changelogSection = (changelog, version) => {
   const lines = changelog.split("\n");
-  const heading = new RegExp(`^## ${version.replaceAll(".", "\\.")}(\\s|$)`);
+  const heading = new RegExp(
+    `^## ${version.replaceAll(".", "\\.")}(?:\\s|$)`,
+    "u"
+  );
   const start = lines.findIndex((line) => heading.test(line));
   if (start === -1) {
     return null;
@@ -99,8 +105,8 @@ export const changelogSection = (changelog, version) => {
     .trim();
 };
 
-export const releaseBody = ({ root, version, minecraft, java, notes }) =>
-  `${[
+export const releaseBody = ({ root, version, minecraft, java, notes }) => {
+  const body = [
     `Requires Minecraft Java Edition ${minecraft} and Java ${java}.`,
     "",
     "```sh",
@@ -112,7 +118,9 @@ export const releaseBody = ({ root, version, minecraft, java, notes }) =>
     notes || "",
   ]
     .join("\n")
-    .trim()}\n`;
+    .trim();
+  return `${body}\n`;
+};
 
 // The version of Minecraft a package.json targets. Accepts a parsed object.
 export const minecraftOf = (manifest) => {
@@ -125,15 +133,17 @@ export const minecraftOf = (manifest) => {
 
 // Front matter values of a change file, e.g. { default: 'major' }.
 export const changeTypes = (text) => {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  const match = /^---\r?\n(?<front>[\s\S]*?)\r?\n---/u.exec(text);
   if (!match) {
     return [];
   }
-  return match[1]
-    .split(/\r?\n/)
-    .map((line) => /^\s*("?[^":]+"?)\s*:\s*"?([A-Za-z]+)"?\s*$/.exec(line))
+  return match.groups.front
+    .split(/\r?\n/u)
+    .map((line) =>
+      /^\s*(?:"?[^":]+"?)\s*:\s*"?(?<type>[A-Za-z]+)"?\s*$/u.exec(line)
+    )
     .filter(Boolean)
-    .map((m) => m[2].toLowerCase());
+    .map((m) => m.groups.type.toLowerCase());
 };
 
 // Returns null when fine, otherwise a reason. `changes` maps added or edited
@@ -156,24 +166,37 @@ export const checkMinecraftChange = ({ before, after, changes }) => {
 // ---------------------------------------------------------------------------
 // Processes
 
-export const exec = (command, args, options = {}) =>
-  new Promise((resolve) => {
-    execFile(
-      command,
-      args,
-      { maxBuffer: 64 << 20, encoding: "buffer", ...options },
-      (error, stdout, stderr) => {
-        resolve({
-          code: error ? (typeof error.code === "number" ? error.code : 1) : 0,
-          signal: error?.signal ?? null,
-          stdout: stdout ?? Buffer.alloc(0),
-          stderr: stderr?.toString() ?? "",
-          spawnError:
-            error && typeof error.code === "string" ? error.code : null,
-        });
-      }
-    );
-  });
+const execFileAsync = promisify(execFile);
+
+export const exec = async (command, args, options = {}) => {
+  try {
+    const { stdout, stderr } = await execFileAsync(command, args, {
+      maxBuffer: 64 * 1024 * 1024,
+      encoding: "buffer",
+      ...options,
+    });
+    return {
+      code: 0,
+      signal: null,
+      stdout,
+      stderr: stderr.toString(),
+      spawnError: null,
+    };
+  } catch (error) {
+    // Failures of the command carry its output. Anything else, such as an
+    // invalid argument, isn't a result.
+    if (!("stdout" in error)) {
+      throw error;
+    }
+    return {
+      code: typeof error.code === "number" ? error.code : 1,
+      signal: error.signal ?? null,
+      stdout: error.stdout ?? Buffer.alloc(0),
+      stderr: error.stderr?.toString() ?? "",
+      spawnError: typeof error.code === "string" ? error.code : null,
+    };
+  }
+};
 
 const git = async (args, options) => {
   const result = await exec("git", args, options);
@@ -200,6 +223,7 @@ export const tarballManifest = async (file) => {
 export class HttpError extends Error {
   constructor(method, url, status, body) {
     super(`${method} ${url} returned ${status}: ${body.slice(0, 500)}`);
+    this.name = "HttpError";
     this.status = status;
     this.body = body;
   }
@@ -207,6 +231,27 @@ export class HttpError extends Error {
 
 const transientStatus = (status) =>
   status === 408 || status === 429 || status >= 500;
+
+const missing = (error) => {
+  if (error instanceof HttpError && error.status === 404) {
+    return null;
+  }
+  throw error;
+};
+
+// The content-type header and encoded body of a GitHub request.
+const encodeBody = (body, type) => {
+  if (type) {
+    return { contentType: { "content-type": type }, payload: body };
+  }
+  if (body === undefined) {
+    return { contentType: {}, payload: undefined };
+  }
+  return {
+    contentType: { "content-type": "application/json" },
+    payload: JSON.stringify(body),
+  };
+};
 
 export const githubClient = ({
   token = process.env.GITHUB_TOKEN,
@@ -242,22 +287,14 @@ export const githubClient = ({
     } = {}
   ) => {
     const full = url.startsWith("http") ? url : `${api}${url}`;
-    for (let attempt = 1; ; attempt++) {
+    const { contentType, payload } = encodeBody(body, type);
+    for (let attempt = 1; ; attempt += 1) {
       let response;
       try {
         response = await fetch(full, {
           method,
-          headers: {
-            ...headers,
-            accept,
-            ...(type
-              ? { "content-type": type }
-              : body === undefined
-                ? {}
-                : { "content-type": "application/json" }),
-          },
-          body:
-            body === undefined ? undefined : type ? body : JSON.stringify(body),
+          headers: { ...headers, accept, ...contentType },
+          body: payload,
         });
       } catch (error) {
         if (retry && attempt < 4) {
@@ -284,13 +321,6 @@ export const githubClient = ({
       throw new HttpError(method, full, response.status, text);
     }
   };
-  const missing = (error) => {
-    if (error instanceof HttpError && error.status === 404) {
-      return null;
-    }
-    throw error;
-  };
-
   const client = {
     repo,
     // The commit a tag points to, or null.
@@ -304,8 +334,10 @@ export const githubClient = ({
       }
       let { object } = ref;
       while (object.type === "tag") {
-        object = (await request("GET", `/repos/${repo}/git/tags/${object.sha}`))
-          .object;
+        ({ object } = await request(
+          "GET",
+          `/repos/${repo}/git/tags/${object.sha}`
+        ));
       }
       return object.sha;
     },
@@ -317,7 +349,7 @@ export const githubClient = ({
     // The release for a tag, drafts included. GitHub's by-tag lookup skips
     // drafts, so this lists them.
     async findRelease(tag) {
-      for (let page = 1; ; page++) {
+      for (let page = 1; ; page += 1) {
         const releases = await request(
           "GET",
           `/repos/${repo}/releases?per_page=100&page=${page}`
@@ -331,10 +363,10 @@ export const githubClient = ({
         }
       }
     },
-    async createRelease(data) {
+    createRelease(data) {
       return request("POST", `/repos/${repo}/releases`, { body: data });
     },
-    async updateRelease(id, data) {
+    updateRelease(id, data) {
       return request("PATCH", `/repos/${repo}/releases/${id}`, {
         body: data,
         retry: true,
@@ -342,7 +374,7 @@ export const githubClient = ({
     },
     async listAssets(id) {
       const assets = [];
-      for (let page = 1; ; page++) {
+      for (let page = 1; ; page += 1) {
         const batch = await request(
           "GET",
           `/repos/${repo}/releases/${id}/assets?per_page=100&page=${page}`
@@ -353,8 +385,8 @@ export const githubClient = ({
         }
       }
     },
-    async uploadAsset(release, name, data) {
-      const base = release.upload_url.replace(/\{.*\}$/, "");
+    uploadAsset(release, name, data) {
+      const base = release.upload_url.replace(/\{.*\}$/u, "");
       return request("POST", `${base}?name=${encodeURIComponent(name)}`, {
         body: data,
         type: "application/octet-stream",
@@ -365,7 +397,7 @@ export const githubClient = ({
         missing
       );
     },
-    async downloadAsset(id) {
+    downloadAsset(id) {
       return request("GET", `/repos/${repo}/releases/assets/${id}`, {
         accept: "application/octet-stream",
         raw: true,
@@ -384,15 +416,15 @@ export const uploadOnce = async (
   data,
   { sleep = delay, log = console.log } = {}
 ) => {
-  for (let attempt = 1; ; attempt++) {
+  for (let attempt = 1; ; attempt += 1) {
     try {
       return await github.uploadAsset(release, name, data);
     } catch (error) {
-      const existing = (await github.listAssets(release.id)).find(
-        (a) => a.name === name
-      );
+      const assets = await github.listAssets(release.id);
+      const existing = assets.find((a) => a.name === name);
       if (existing?.state === "uploaded") {
-        if ((await github.downloadAsset(existing.id)).equals(data)) {
+        const uploaded = await github.downloadAsset(existing.id);
+        if (uploaded.equals(data)) {
           return existing;
         }
         throw new Error(`Draft already contains different bytes for ${name}`, {
@@ -417,6 +449,7 @@ export const uploadOnce = async (
 export class NpmError extends Error {
   constructor(message, { code = null, kind = "fatal" } = {}) {
     super(message);
+    this.name = "NpmError";
     this.code = code;
     this.kind = kind;
   }
@@ -445,11 +478,13 @@ const TRANSIENT_CODES = new Set([
 // transient (worth retrying; may have been accepted) or fatal.
 export const classifyNpm = (stderr, exitCode = 1, signal = null) => {
   const code =
-    /npm (?:error|ERR!) code (\S+)/.exec(stderr)?.[1] ??
-    /"code":\s*"([^"]+)"/.exec(stderr)?.[1] ??
+    /npm (?:error|ERR!) code (?<code>\S+)/u.exec(stderr)?.groups.code ??
+    /"code":\s*"(?<code>[^"]+)"/u.exec(stderr)?.groups.code ??
     null;
   if (
-    /cannot publish over|previously published|EPUBLISHCONFLICT/i.test(stderr) ||
+    /cannot publish over|previously published|EPUBLISHCONFLICT/iu.test(
+      stderr
+    ) ||
     code === "EPUBLISHCONFLICT"
   ) {
     return { kind: "exists", code };
@@ -457,7 +492,7 @@ export const classifyNpm = (stderr, exitCode = 1, signal = null) => {
   if (
     signal ||
     (code && TRANSIENT_CODES.has(code)) ||
-    /socket hang up|network timeout|ETIMEDOUT|ECONNRESET|EAI_AGAIN|\b50[234]\b.*(Bad Gateway|Service Unavailable|Gateway Time)/i.test(
+    /socket hang up|network timeout|ETIMEDOUT|ECONNRESET|EAI_AGAIN|\b50[234]\b.*(?:Bad Gateway|Service Unavailable|Gateway Time)/iu.test(
       stderr
     )
   ) {
@@ -502,7 +537,7 @@ export const npmClient = ({
       return value;
     }
     const text = `${result.stderr}\n${stdout}`;
-    if (/\bE404\b/.test(text)) {
+    if (/\bE404\b/u.test(text)) {
       return null;
     }
     const { kind, code } = classifyNpm(text, result.code, result.signal);
@@ -545,7 +580,7 @@ export const npmClient = ({
 // ---------------------------------------------------------------------------
 // Commands
 
-export const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+export const delay = (ms) => sleepFor(ms);
 
 const readJson = async (file) => JSON.parse(await fs.readFile(file, "utf-8"));
 
@@ -593,6 +628,7 @@ export const verifyLocal = async (dir, manifest) => {
   for (const binary of layout.binaries) {
     const file = path.join(dir, "bin", binary);
     const stat = await fs.stat(file);
+    // oxlint-disable-next-line no-bitwise -- tests the owner execute bit
     if (!(stat.mode & 0o100)) {
       throw new Error(`${file} is not executable`);
     }
@@ -616,7 +652,7 @@ export const verifyLocal = async (dir, manifest) => {
     if (
       packed.scripts &&
       Object.keys(packed.scripts).some((s) =>
-        /install|prepare|pack|publish/.test(s)
+        /install|prepare|pack|publish/u.test(s)
       )
     ) {
       throw new Error(`${pkg.file} has lifecycle scripts`);
@@ -702,7 +738,7 @@ export const stage = async ({
         notes,
       }),
       draft: true,
-      prerelease: /-/.test(version),
+      prerelease: /-/u.test(version),
     });
     log(`Created draft release ${release.name}`);
   }
@@ -749,18 +785,25 @@ const stagedPackages = async (github, release, manifest) => {
     }
     const data = await github.downloadAsset(asset.id);
     const marker = byName.get(pkg.marker);
-    const record = marker
-      ? JSON.parse((await github.downloadAsset(marker.id)).toString())
-      : null;
+    let record = null;
+    if (marker) {
+      const recorded = await github.downloadAsset(marker.id);
+      record = JSON.parse(recorded.toString());
+    }
     packages.push({ ...pkg, data, integrity: integrityOf(data), record });
   }
   return { layout, packages, assets };
 };
 
-export class ConflictError extends Error {}
+export class ConflictError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ConflictError";
+  }
+}
 
 const viewIntegrity = async (npm, pkg, { sleep, log, attempts = 5 }) => {
-  for (let attempt = 1; ; attempt++) {
+  for (let attempt = 1; ; attempt += 1) {
     try {
       return await npm.integrity(pkg.name, pkg.version);
     } catch (error) {
@@ -965,7 +1008,7 @@ export const finalize = async ({
     }
     await github.updateRelease(release.id, {
       draft: false,
-      make_latest: /-/.test(manifest.version) ? "false" : "true",
+      make_latest: /-/u.test(manifest.version) ? "false" : "true",
     });
     log(`Published ${release.name}`);
   }
@@ -1039,19 +1082,16 @@ const main = async ([command, ...args]) => {
       if (before.code !== 0) {
         return;
       }
-      const changed = (
-        await git([
-          "diff",
-          "--name-only",
-          "--diff-filter=AMR",
-          base,
-          "HEAD",
-          "--",
-          ".changeset",
-        ])
-      )
-        .split("\n")
-        .filter((f) => f.endsWith(".md"));
+      const diff = await git([
+        "diff",
+        "--name-only",
+        "--diff-filter=AMR",
+        base,
+        "HEAD",
+        "--",
+        ".changeset",
+      ]);
+      const changed = diff.split("\n").filter((f) => f.endsWith(".md"));
       const changes = new Map(
         await Promise.all(
           changed.map(async (f) => [
@@ -1079,7 +1119,8 @@ const main = async ([command, ...args]) => {
         );
       }
       const source = path.resolve(dir);
-      const head = (await git(["rev-parse", "HEAD"], { cwd: source })).trim();
+      const revision = await git(["rev-parse", "HEAD"], { cwd: source });
+      const head = revision.trim();
       if (head !== sha) {
         throw new Error(`${source} is at ${head}, expected ${sha}`);
       }
@@ -1131,8 +1172,10 @@ const main = async ([command, ...args]) => {
 };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
-  main(process.argv.slice(2)).catch((error) => {
+  try {
+    await main(process.argv.slice(2));
+  } catch (error) {
     console.error(`::error::${error.message.replaceAll("\n", "%0A")}`);
     process.exitCode = 1;
-  });
+  }
 }

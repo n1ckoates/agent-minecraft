@@ -5,7 +5,9 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 const command = "npm install -g agent-minecraft";
 
 // Clipboard support never changes, and the server can't copy anything.
-const subscribe = () => () => {};
+const subscribe = () => () => {
+  // Nothing to unsubscribe from.
+};
 const clipboardAvailable = () => Boolean(navigator.clipboard?.writeText);
 const serverClipboard = () => false;
 
@@ -69,7 +71,7 @@ export default function InstallCommand() {
           </svg>
         </button>
       )}
-      <span role="status">{message}</span>
+      <output>{message}</output>
     </div>
   );
 }

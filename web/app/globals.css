@@ -148,7 +148,7 @@ main {
   height: 1.3em;
 }
 
-.install [role="status"] {
+.install output {
   position: absolute;
   right: 0;
   top: calc(100% + .55em);

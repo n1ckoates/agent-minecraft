@@ -21,7 +21,6 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import launcher from "../bin/agent-minecraft.cjs";
@@ -76,7 +75,7 @@ export const checkSource = (source) => {
   }
   if (
     typeof source.version !== "string" ||
-    !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(source.version)
+    !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(source.version)
   ) {
     throw new Error(
       `package.json version must be an exact semver version, found ${source.version}`
@@ -131,22 +130,23 @@ export const platformManifest = (source, target) => {
 };
 
 // Pinned toolchain behaviour: these variables change the generated code.
+const UNSET_GO_ENV = new Set([
+  "GOFLAGS",
+  "GOEXPERIMENT",
+  "GOAMD64",
+  "GOARM64",
+  "GOARM",
+  "GO386",
+  "GOENV",
+  "CC",
+  "CGO_CFLAGS",
+  "CGO_LDFLAGS",
+]);
+
 export const goEnv = (target, base = process.env) => {
-  const env = { ...base };
-  for (const key of [
-    "GOFLAGS",
-    "GOEXPERIMENT",
-    "GOAMD64",
-    "GOARM64",
-    "GOARM",
-    "GO386",
-    "GOENV",
-    "CC",
-    "CGO_CFLAGS",
-    "CGO_LDFLAGS",
-  ]) {
-    delete env[key];
-  }
+  const env = Object.fromEntries(
+    Object.entries(base).filter(([key]) => !UNSET_GO_ENV.has(key))
+  );
   return {
     ...env,
     CGO_ENABLED: "0",
@@ -172,7 +172,7 @@ export const goBuild = async ({ cli, target, output, go = "go" }) => {
       output,
       "./cmd/agent-minecraft",
     ],
-    { cwd: cli, env: goEnv(target), maxBuffer: 16 << 20 }
+    { cwd: cli, env: goEnv(target), maxBuffer: 16 * 1024 * 1024 }
   );
 };
 
@@ -182,7 +182,7 @@ export const npmPack = async ({ dir, destination, npm = "npm" }) => {
     ["pack", "--ignore-scripts", "--json", "--pack-destination", destination],
     {
       cwd: dir,
-      maxBuffer: 16 << 20,
+      maxBuffer: 16 * 1024 * 1024,
       env: { ...process.env, npm_config_ignore_scripts: "true" },
     }
   );
@@ -214,13 +214,13 @@ const copyTree = async (from, to) => {
   if (stat.isDirectory()) {
     await fs.mkdir(to, { recursive: true, mode: 0o755 });
     await fs.chmod(to, 0o755);
-    const entries = (await fs.readdir(from))
-      .filter((name) => !SKIP_NAMES.has(name))
-      .sort();
+    const names = await fs.readdir(from);
+    const entries = names.filter((name) => !SKIP_NAMES.has(name)).toSorted();
     for (const name of entries) {
       await copyTree(path.join(from, name), path.join(to, name));
     }
   } else if (stat.isFile()) {
+    // oxlint-disable-next-line no-bitwise -- tests the execute permission bits
     await copyFile(from, to, stat.mode & 0o111 ? 0o755 : 0o644);
   } else {
     throw new Error(`${from} is not a regular file or directory`);
@@ -245,17 +245,8 @@ const sha256 = async (file) =>
     .update(await fs.readFile(file))
     .digest("hex");
 
-export const stage = async ({
-  root = path.resolve(import.meta.dirname, ".."),
-  release = path.join(root, "build", "release"),
-  cli = path.join(root, "cli"),
-  build = goBuild,
-  pack = npmPack,
-} = {}) => {
-  const source = JSON.parse(
-    await fs.readFile(path.join(root, "package.json"), "utf-8")
-  );
-  const manifest = rootManifest(source);
+// Checks that the Gradle build left everything the packages need.
+const checkInputs = async ({ root, cli, source }) => {
   if (!(await exists(path.join(cli, "go.mod")))) {
     throw new Error(`${path.join(cli, "go.mod")} is missing`);
   }
@@ -284,6 +275,20 @@ export const stage = async ({
       throw new Error(`${path.join(root, required)} is missing`);
     }
   }
+};
+
+export const stage = async ({
+  root = path.resolve(import.meta.dirname, ".."),
+  release = path.join(root, "build", "release"),
+  cli = path.join(root, "cli"),
+  build = goBuild,
+  pack = npmPack,
+} = {}) => {
+  const source = JSON.parse(
+    await fs.readFile(path.join(root, "package.json"), "utf-8")
+  );
+  const manifest = rootManifest(source);
+  await checkInputs({ root, cli, source });
 
   await fs.rm(release, { recursive: true, force: true });
   const binDir = path.join(release, "bin");
@@ -304,7 +309,7 @@ export const stage = async ({
   }
   const sums = binaries
     .map((b) => `${b.sha256}  ${path.basename(b.file)}\n`)
-    .sort()
+    .toSorted()
     .join("");
   await fs.writeFile(path.join(binDir, "SHA256SUMS"), sums);
 
@@ -387,10 +392,12 @@ const main = async () => {
 };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
-  main().catch((error) => {
+  try {
+    await main();
+  } catch (error) {
     process.stderr.write(
       `package: ${error.stderr?.toString().trim() || error.message}\n`
     );
     process.exitCode = 1;
-  });
+  }
 }

@@ -9,6 +9,7 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { isMainThread } = require("node:worker_threads");
 
 const SUPPORTED = ["darwin-arm64", "darwin-x64", "linux-x64"];
 
@@ -23,11 +24,16 @@ const readVersion = () => {
       fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf-8")
     ).version;
   } catch {
-    return;
+    // Without a readable package.json there is no version to check.
   }
 };
 
-class LaunchError extends Error {}
+class LaunchError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "LaunchError";
+  }
+}
 
 const resolveBinary = ({
   platform = process.platform,
@@ -88,10 +94,7 @@ const resolveBinary = ({
 // reports its exit status directly. Otherwise run it as a child, forward
 // signals and mirror its exit.
 const run = (binary, args) => {
-  if (
-    typeof process.execve === "function" &&
-    require("node:worker_threads").isMainThread
-  ) {
+  if (typeof process.execve === "function" && isMainThread) {
     try {
       process.execve(binary, [binary, ...args], process.env);
     } catch {
