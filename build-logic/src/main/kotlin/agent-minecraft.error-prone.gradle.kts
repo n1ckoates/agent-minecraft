@@ -12,6 +12,7 @@ val libs = versionCatalogs.named("libs")
 dependencies { "errorprone"(libs.findLibrary("error-prone-core").get()) }
 
 tasks.withType<JavaCompile>().configureEach {
+    options.compilerArgs.addAll(listOf("-Xlint:deprecation", "-Werror"))
     options.errorprone.disableWarningsInGeneratedCode = true
 }
 

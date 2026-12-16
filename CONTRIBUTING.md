@@ -47,7 +47,7 @@ AGENT_MINECRAFT_BIN="$PWD/../build/install/agent-minecraft/bin/agent-minecraft" 
 
 - [gradle/libs.versions.toml](gradle/libs.versions.toml) pins the Java and Kotlin tools. [tools/](tools) pins Staticcheck and the oxc tools with lockfiles, keeping them out of the release manifest. Gradle installs them on first use. Staticcheck needs a newer Go than the CLI, so its first build may download that toolchain.
 - Go vet checks Linux and macOS. Staticcheck compares default and embedded builds using the real bundled JARs. Preview errors preserve the capitalization of the released CLI, so only that package tree omits the ST1005 style rule.
-- Error Prone errors fail compilation. Fix warnings in code you touch.
+- All Java source sets compile with `-Werror`, including tests and smoke fixtures. Fix compiler and Error Prone warnings before submitting a change.
 - Use a targeted suppression with a reason, such as `//lint:ignore`, only when a tool cannot see a real use.
 
 ## Documenting and packaging changes
