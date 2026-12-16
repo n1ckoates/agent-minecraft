@@ -152,7 +152,7 @@ func (c *command) run() (map[string]any, error) {
 			return nil, fmt.Errorf("Missing pack: %s", pack)
 		}
 	}
-	scratch, err := os.MkdirTemp("", "mcpreview-")
+	scratch, err := os.MkdirTemp("", "agent-minecraft-preview-")
 	if err != nil {
 		return nil, err
 	}

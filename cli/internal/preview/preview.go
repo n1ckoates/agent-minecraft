@@ -1,6 +1,5 @@
-// Package preview runs offline previews. Textures and flat post effects are prepared in Go,
-// pack checks and effects run in the EffectLab GPU worker, and the remaining commands use the
-// Java renderer.
+// Package preview runs offline commands and starts isolated Minecraft workers
+// for save decoding, codec validation and GPU effects.
 package preview
 
 import (
@@ -30,18 +29,15 @@ type Resolver func(needsJava bool) (clientJar, classpath string, err error)
 
 const (
 	helpError = "See agent-minecraft preview --help for usage"
-	mainClass = "com.nickoates.agentminecraft.preview.Main"
 )
 
-// run executes `agent-minecraft preview ARGS`, printing a JSON result to stdout. Callers handle
-// help and --version. Java renderer commands replace the current process and do not return on
-// success.
-func run(args []string, resolve Resolver) error {
+func run(args []string, opts Options) error {
 	return env{
-		resolve:  resolve,
+		resolve:  opts.resolve,
+		renderer: opts.Renderer,
 		stdout:   os.Stdout,
 		lookJava: func() (string, error) { return exec.LookPath("java") },
-		exec:     syscall.Exec,
+
 		context: func() (context.Context, context.CancelFunc) {
 			return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		},
@@ -52,7 +48,7 @@ type env struct {
 	resolve  Resolver
 	stdout   io.Writer
 	lookJava func() (string, error)
-	exec     func(argv0 string, argv, envv []string) error
+	renderer []byte
 	context  func() (context.Context, context.CancelFunc)
 }
 
@@ -70,7 +66,7 @@ type result struct {
 
 func (e env) run(args []string) error {
 	if len(args) > 0 && (args[0] == "inspect" || args[0] == "slice") {
-		return e.java(args)
+		return e.native(args, args[0])
 	}
 	o, err := parse(args)
 	if err != nil {
@@ -83,7 +79,7 @@ func (e env) run(args []string) error {
 	o.positional = o.positional[1:]
 	switch command {
 	case "world", "block", "item", "model":
-		return e.java(args)
+		return e.native(args, command)
 	case "texture", "effect", "check":
 	default:
 		return errors.New(helpError)
@@ -108,21 +104,6 @@ func (e env) run(args []string) error {
 		return err
 	}
 	return json.NewEncoder(e.stdout).Encode(c.out)
-}
-
-// java hands the command to the Java renderer, keeping signals, exit status and the working directory.
-func (e env) java(args []string) error {
-	java, err := e.lookJava()
-	if err != nil {
-		return fmt.Errorf("preview needs Java on PATH: %w", err)
-	}
-	_, classpath, err := e.resolve(true)
-	if err != nil {
-		return err
-	}
-	argv := append([]string{java, "-Djava.awt.headless=true", "-Dlog4j2.configurationFile=classpath:agent-minecraft-preview-logging.xml",
-		"-cp", classpath, mainClass}, args...)
-	return e.exec(java, argv, os.Environ())
 }
 
 type call struct {

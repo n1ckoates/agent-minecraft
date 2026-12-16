@@ -22,7 +22,6 @@ type harness struct {
 	env
 	stdout   *bytes.Buffer
 	resolves []bool
-	execed   []string
 }
 
 // newHarness has no Java and no Minecraft files unless a test provides them.
@@ -37,10 +36,6 @@ func newHarness(t *testing.T, client string) *harness {
 				return "", "", errors.New("no Minecraft")
 			}
 			return client, "/r/preview.jar:/mc/lib.jar:" + client, nil
-		},
-		exec: func(_ string, argv, _ []string) error {
-			h.execed = argv
-			return nil
 		},
 		context: func() (context.Context, context.CancelFunc) { return context.WithCancel(context.Background()) },
 	}
@@ -183,32 +178,8 @@ func TestArgumentErrors(t *testing.T) {
 			t.Errorf("%q: got %v, want %s", args, err, message)
 		}
 	}
-	if h.resolves != nil || h.stdout.Len() != 0 || h.execed != nil {
-		t.Fatalf("did work for invalid arguments: %v %q %v", h.resolves, h.stdout, h.execed)
-	}
-}
-
-func TestOtherCommandsUseTheJavaRenderer(t *testing.T) {
-	h := newHarness(t, "/mc/client.jar")
-	h.lookJava = func() (string, error) { return "/jdk/bin/java", nil }
-	for _, args := range [][]string{
-		{"world", "a.tsv", "o.png", "0", "0", "0", "0", "0"},
-		{"--size", "9x9", "block", "stone", "o.png"},
-		{"inspect", "./world", "1", "2", "3"},
-		{"slice", "./world", "--y", "64", "--out", "o.png"},
-	} {
-		h.execed = nil
-		if err := h.run(args); err != nil {
-			t.Fatal(err)
-		}
-		want := append([]string{"/jdk/bin/java", "-Djava.awt.headless=true", "-Dlog4j2.configurationFile=classpath:agent-minecraft-preview-logging.xml",
-			"-cp", "/r/preview.jar:/mc/lib.jar:/mc/client.jar", mainClass}, args...)
-		if !reflect.DeepEqual(h.execed, want) {
-			t.Fatalf("exec %q", h.execed)
-		}
-	}
-	if !reflect.DeepEqual(h.resolves, []bool{true, true, true, true}) {
-		t.Fatalf("resolved %v", h.resolves)
+	if h.resolves != nil || h.stdout.Len() != 0 {
+		t.Fatalf("did work for invalid arguments: %v %q", h.resolves, h.stdout)
 	}
 }
 

@@ -55,7 +55,7 @@ func Run(args []string, opts Options) error {
 		fmt.Print(Help)
 		return nil
 	}
-	return run(args, opts.resolve)
+	return run(args, opts)
 }
 
 // resolve verifies only the client JAR for reading vanilla resources. Java previews
@@ -98,6 +98,8 @@ const Help = `agent-minecraft preview • offline Minecraft Java previews
         Reference checks require strict JSON and read up to 64 MiB per resource.
         effect and check start a GPU worker with Minecraft's shader code, which times out after 180s.
 
+CPU renders and TSV inspection run without Java. Saved worlds, NBT, schematics,
+pack checks and GPU effects use Java 25.
 Set MINECRAFT_HOME to override the launcher cache directory (absolute path).
 Add --pack DIR_OR_ZIP to layer a resource pack over vanilla. IDs default to minecraft:.
 Use --effects ID[,ID...] on world or block for depth-aware post effects.

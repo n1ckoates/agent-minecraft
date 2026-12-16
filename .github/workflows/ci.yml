@@ -46,7 +46,9 @@ jobs:
       # Runs the installed CLI from temporary directories. See CONTRIBUTING.md.
       - name: Integration tests
         working-directory: cli
-        run: go test -count=1 -v ./integration
+        run: |
+          go test -count=1 -v ./integration
+          SAVES_JAVA_CLASSPATH="$PWD/internal/bundle/preview.jar:$(cat ../build/previewFiles-classpath.txt)" go test -count=1 ./internal/preview/saves
         env:
           AGENT_MINECRAFT_BIN: ${{ github.workspace }}/build/install/agent-minecraft/bin/agent-minecraft
       - run: node --test scripts/*.test.mjs

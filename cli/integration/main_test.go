@@ -3,7 +3,7 @@
 // path of the binary, for example build/install/agent-minecraft/bin/agent-minecraft.
 // Without it every test and benchmark skips, so ordinary go test stays offline.
 //
-// The tests need Java and the pinned Minecraft client, which the CLI installs
+// The tests need only the pinned Minecraft client, which the CLI installs
 // into MINECRAFT_HOME (or the launcher cache) on first use. No client, server
 // or GPU is started.
 package integration
@@ -97,7 +97,8 @@ func cli(tb testing.TB, dir string, args ...string) result {
 	tb.Helper()
 	cmd := exec.Command(binary, args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "AGENT_MINECRAFT_HOME="+state)
+	// All fixtures use native commands. Make an accidental JVM launch fail.
+	cmd.Env = append(os.Environ(), "AGENT_MINECRAFT_HOME="+state, "PATH="+filepath.Join(state, "no-java"))
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()

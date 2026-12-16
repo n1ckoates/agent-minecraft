@@ -14,8 +14,7 @@ import java.util.zip.*;
 
 class InputsTest {
     @TempDir Path dir;
-    private static final WorldView VIEW =
-            new WorldView(0, 0, 0, 0, 0, 100, 100, 70, 1, false, 0.5, false, 16);
+    private static final SaveWorker.Area VIEW = new SaveWorker.Area(0, 0, 0, 16);
 
     @Test
     void tsvFiltersDistantBlocksAndProvidesMissingLight() throws IOException {
@@ -56,9 +55,16 @@ class InputsTest {
     }
 
     @Test
-    void vanillaStructurePreservesPaletteAndLocalOrigin() throws IOException {
+    void vanillaStructurePreservesPaletteAndLocalOrigin() throws Exception {
         var file = dir.resolve("a.nbt");
-        try (var jar = new ZipFile(Main.CLIENT.toFile());
+        Path client =
+                Path.of(
+                        net.minecraft.SharedConstants.class
+                                .getProtectionDomain()
+                                .getCodeSource()
+                                .getLocation()
+                                .toURI());
+        try (var jar = new ZipFile(client.toFile());
                 var in =
                         jar.getInputStream(
                                 jar.getEntry(
@@ -108,32 +114,5 @@ class InputsTest {
         Blocks.read(dir, dir.resolve("out"), VIEW);
         assertEquals("-1\t0\t0\tminecraft:stone\t9\n", Files.readString(dir.resolve("out")));
         assertArrayEquals(before, Files.readAllBytes(file));
-    }
-
-    @Test
-    void defaultBlockPropertiesAndPartialOverridesUseTheRegistry() throws Exception {
-        try (var assets = new Assets(Main.CLIENT, null)) {
-            var names =
-                    List.of(
-                            "minecraft:oak_stairs",
-                            "minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]",
-                            "minecraft:oak_stairs[facing=south]");
-            var baked = Baker.bake(assets, names);
-            // Every baked variant has its own index. Compare actual quads.
-            var geometry =
-                    names.stream()
-                            .map(id -> baked.states().get(id).parts().getFirst().getFirst().model())
-                            .map(baked.models()::get)
-                            .toList();
-            assertEquals(geometry.getFirst(), geometry.get(1));
-            assertNotEquals(geometry.getFirst(), geometry.get(2));
-        }
-    }
-
-    @Test
-    void timelineMustAdvance() {
-        assertEquals(List.of(0, 1, 45), Main.ticks("0,1,45"));
-        for (String invalid : List.of("10,9", "-1", "2,2", "1201", "3,"))
-            assertThrows(IllegalArgumentException.class, () -> Main.ticks(invalid));
     }
 }

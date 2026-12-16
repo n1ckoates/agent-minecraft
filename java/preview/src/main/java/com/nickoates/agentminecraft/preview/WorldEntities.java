@@ -5,13 +5,10 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
-import net.minecraft.world.level.chunk.storage.RegionFileVersion;
 
 import java.io.BufferedInputStream;
-import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,7 +23,7 @@ import java.util.TreeSet;
  * Reads the entities a still picture can show from a saved world or structure: block and item
  * displays, paintings and item frames. Everything is read-only, in world coordinates for saves and
  * local coordinates for structures. Living entities, text displays and the rest are counted and
- * reported, not drawn.
+ * reported, not drawn. {@link SaveWorker} passes them to the Go renderer as JSON.
  */
 final class WorldEntities {
     /**
@@ -86,28 +83,28 @@ final class WorldEntities {
 
     private static final int[] FROM_2D = {3, 4, 2, 5}; // south, west, north, east
 
-    private final WorldView view;
+    /** What a read found, and how many entities of each other kind it left out. */
+    record Found(List<Entity> entities, Map<String, Integer> skipped) {}
+
+    private final SaveWorker.Area view;
     private final List<Entity> found = new ArrayList<>();
     private final Map<String, Integer> skipped = new TreeMap<>();
 
-    private WorldEntities(WorldView view) {
+    private WorldEntities(SaveWorker.Area view) {
         this.view = view;
     }
 
     /**
      * Entities within {@code view.distance()} of the camera, horizontally, matching the block
      * scene. Sources without entities (block lists, schematics) give none. Unsupported kinds are
-     * summarised on stderr.
+     * counted in {@link Found#skipped}.
      */
-    static List<Entity> read(Path source, WorldView view) throws IOException {
+    static Found read(Path source, SaveWorker.Area view) throws IOException {
         WorldEntities w = new WorldEntities(view);
         String name = source.getFileName() == null ? "" : source.getFileName().toString();
         if (Files.isDirectory(source) || name.endsWith(".mca")) w.region(source);
         else if (name.endsWith(".nbt")) w.structure(read(source));
-        if (!w.skipped.isEmpty()) System.err.println("preview: entities not drawn: " + w.skipped);
-        if (!w.found.isEmpty())
-            System.err.printf("preview: %d entities in range%n", w.found.size());
-        return List.copyOf(w.found);
+        return new Found(List.copyOf(w.found), Map.copyOf(w.skipped));
     }
 
     /** Block states the baker must also prepare: block displays and item frame models. */
@@ -121,7 +118,7 @@ final class WorldEntities {
     }
 
     static String frameState(Frame f) {
-        boolean map = f.item() != null && ItemModels.bare(f.item().model()).equals("filled_map");
+        boolean map = f.item() != null && bare(f.item().model()).equals("filled_map");
         return "minecraft:" + (f.glow() ? "glow_item_frame" : "item_frame") + "[map=" + map + "]";
     }
 
@@ -193,37 +190,10 @@ final class WorldEntities {
             int rz = Integer.parseInt(file.getFileName().toString().split("\\.")[2]);
             for (int z = Math.max(z0, rz * 32); z <= Math.min(z1, rz * 32 + 31); z++)
                 for (int x = Math.max(x0, rx * 32); x <= Math.min(x1, rx * 32 + 31); x++) {
-                    region.seek(4L * ((x & 31) + 32 * (z & 31)));
-                    int loc = region.readInt();
-                    if (loc == 0) continue;
-                    long start = (loc >>> 8) * 4096L;
-                    region.seek(start);
-                    int len = region.readInt() - 1, kind = region.readUnsignedByte();
-                    if (len < 0
-                            || len > (loc & 255) * 4096 - 5
-                            || start + 5 + len > region.length())
-                        throw new IOException("Invalid chunk size in " + file);
-                    RegionFileVersion version = RegionFileVersion.fromId(kind & 127);
-                    if (version == null || version == RegionFileVersion.VERSION_CUSTOM)
-                        throw new IOException("Unknown chunk compression " + kind);
-                    InputStream raw;
-                    if ((kind & 128) != 0)
-                        raw =
-                                Files.newInputStream(
-                                        file.resolveSibling("c." + x + "." + z + ".mcc"));
-                    else {
-                        byte[] bytes = new byte[len];
-                        region.readFully(bytes);
-                        raw = new ByteArrayInputStream(bytes);
-                    }
-                    try (raw;
-                            var stream =
-                                    new DataInputStream(
-                                            new BufferedInputStream(version.wrap(raw)))) {
-                        CompoundTag data = NbtIo.read(stream, NbtAccounter.create(64L << 20));
-                        for (Tag t : data.getListOrEmpty("Entities"))
-                            if (t instanceof CompoundTag e) entity(e, Double.NaN, 0, 0);
-                    }
+                    CompoundTag data = Blocks.chunk(region, file, x, z);
+                    if (data == null) continue;
+                    for (Tag t : data.getListOrEmpty("Entities"))
+                        if (t instanceof CompoundTag e) entity(e, Double.NaN, 0, 0);
                 }
         }
     }
@@ -241,7 +211,7 @@ final class WorldEntities {
         }
         for (Tag t : e.getListOrEmpty("Passengers"))
             if (t instanceof CompoundTag p) entity(p, Double.NaN, 0, 0);
-        String id = ItemModels.bare(e.getStringOr("id", "unknown"));
+        String id = bare(e.getStringOr("id", "unknown"));
         // Shared reads enclose multiple cameras in a box. Each scene applies its own radial cutoff.
         double dx = Math.floor(x) + .5 - view.x(),
                 dy = Math.floor(y) + .5 - view.y(),
@@ -324,7 +294,7 @@ final class WorldEntities {
     private static Item item(CompoundTag stack) {
         if (stack == null) return null;
         String id = stack.getStringOr("id", "minecraft:air");
-        if (ItemModels.bare(id).equals("air") || stack.getIntOr("count", 1) <= 0) return null;
+        if (bare(id).equals("air") || stack.getIntOr("count", 1) <= 0) return null;
         CompoundTag components = stack.getCompoundOrEmpty("components");
         String model =
                 components
@@ -350,12 +320,12 @@ final class WorldEntities {
         }
         CompoundTag t = tag instanceof CompoundTag c ? c : new CompoundTag();
         double[] move = vector(t.get("translation"), 0), size = vector(t.get("scale"), 1);
-        return ItemModels.multiply(
-                ItemModels.multiply(
-                        ItemModels.translate(move[0], move[1], move[2]),
+        return multiply(
+                multiply(
+                        translate(move[0], move[1], move[2]),
                         quaternion(t.get("left_rotation"))),
-                ItemModels.multiply(
-                        ItemModels.scale(size[0], size[1], size[2]),
+                multiply(
+                        scale(size[0], size[1], size[2]),
                         quaternion(t.get("right_rotation"))));
     }
 
@@ -391,7 +361,7 @@ final class WorldEntities {
             }
         }
         double n = Math.sqrt(x * x + y * y + z * z + w * w);
-        if (n == 0) return ItemModels.identity();
+        if (n == 0) return identity();
         x /= n;
         y /= n;
         z /= n;
@@ -414,5 +384,32 @@ final class WorldEntities {
             0,
             1
         };
+    }
+
+    // ---------------------------------------------------------------- values
+
+    static String bare(String id) {
+        return id.startsWith("minecraft:") ? id.substring(10) : id;
+    }
+
+    static double[] identity() {
+        return scale(1, 1, 1);
+    }
+
+    static double[] scale(double x, double y, double z) {
+        return new double[] {x, 0, 0, 0, 0, y, 0, 0, 0, 0, z, 0, 0, 0, 0, 1};
+    }
+
+    static double[] translate(double x, double y, double z) {
+        return new double[] {1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z, 0, 0, 0, 1};
+    }
+
+    /** Row-major 4x4 product. */
+    static double[] multiply(double[] a, double[] b) {
+        double[] m = new double[16];
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 4; j++)
+                for (int k = 0; k < 4; k++) m[i * 4 + j] += a[i * 4 + k] * b[k * 4 + j];
+        return m;
     }
 }
