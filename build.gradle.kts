@@ -2,6 +2,7 @@ import groovy.json.JsonSlurper
 
 // Orchestrates the Go CLI and the Java projects in java/. Pins come from package.json.
 plugins { base; id("agent-minecraft.quality") }
+repositories { mavenCentral() }
 
 group = "com.nickoates.agentminecraft"
 val pinsFile = file("package.json")
