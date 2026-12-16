@@ -53,11 +53,10 @@ var sha1Pattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // item is a file to fetch. Size -1 means unknown; an empty hash means none is published.
 type item struct {
-	legacy string // optional source from a pre-migration checkout
-	path   string
-	url    string
-	sha1   string
-	size   int64
+	path string
+	url  string
+	sha1 string
+	size int64
 }
 
 func newItem(path, url, sha1 string, size int64) (item, error) {
@@ -202,7 +201,6 @@ func (p release) install(ctx context.Context, client *http.Client, shared, root,
 	if err != nil {
 		return RuntimeFiles{}, err
 	}
-	versionItem.legacy = filepath.Join(root, p.minecraftVersion+".json")
 	// A published release can acquire revised metadata without changing its ID.
 	if err := fetch(ctx, client, versionItem); errors.Is(err, errConflict) {
 		versionItem.path = filepath.Join(root, "metadata", p.versionSHA1+".json")
@@ -258,7 +256,6 @@ func (p release) install(ctx context.Context, client *http.Client, shared, root,
 		if err != nil {
 			return RuntimeFiles{}, err
 		}
-		indexItem.legacy = filepath.Join(root, "assets", "indexes", assetIndex+".json")
 		gameAssets, indexPath, err = resolveIndex(ctx, client, indexItem, assets, root)
 		if err != nil {
 			return RuntimeFiles{}, err
@@ -288,8 +285,6 @@ func (p release) install(ctx context.Context, client *http.Client, shared, root,
 		if err != nil {
 			return RuntimeFiles{}, err
 		}
-		relative, _ := filepath.Rel(libsDir, resolved.path)
-		resolved.legacy = filepath.Join(fabric, "libraries", relative)
 		add(library.Name, resolved)
 	}
 	for _, library := range version.Libraries {
@@ -308,7 +303,6 @@ func (p release) install(ctx context.Context, client *http.Client, shared, root,
 		if err != nil {
 			return RuntimeFiles{}, err
 		}
-		resolved.legacy = filepath.Join(root, "libraries", artifact.Path)
 		add(library.Name, resolved)
 	}
 	clientJar, err := downloadItem(filepath.Join(versionDir, p.minecraftVersion+".jar"), version.Downloads.Client, "client")
@@ -316,14 +310,11 @@ func (p release) install(ctx context.Context, client *http.Client, shared, root,
 		return RuntimeFiles{}, err
 	}
 
-	clientJar.legacy = filepath.Join(root, "client.jar")
 	wanted := map[string]item{clientJar.path: clientJar}
 	for _, library := range libraries {
 		wanted[library.path] = library
 	}
 	for _, object := range objects {
-		relative, _ := filepath.Rel(assets, object.path)
-		object.legacy = filepath.Join(root, "assets", relative)
 		wanted[object.path] = object
 	}
 
@@ -442,13 +433,11 @@ func nativeMatches(name, arch string) bool {
 	return !hasNatives || arm == (arch == "arm64")
 }
 
-// osName maps GOOS to Mojang's operating system names.
+// osName maps a supported GOOS to Mojang's names, so Windows-only rules never match.
 func osName(goos string) string {
 	switch goos {
 	case "darwin":
 		return "osx"
-	case "windows":
-		return "windows"
 	default:
 		return "linux"
 	}
@@ -676,21 +665,8 @@ func fetch(ctx context.Context, client *http.Client, item item) error {
 	}
 	part := tmp.Name()
 	defer os.Remove(part)
-	copied := false
-	if item.legacy != "" {
-		if src, err := os.Open(item.legacy); err == nil {
-			_, err = io.Copy(tmp, src)
-			src.Close()
-			copied = err == nil
-		}
-	}
 	if err := tmp.Close(); err != nil {
 		return err
-	}
-	if copied {
-		if ok, err := matches(part, item); err == nil && ok {
-			return publish(part, item)
-		}
 	}
 	for attempt := 1; ; attempt++ {
 		err := downloadTo(ctx, client, item, part)

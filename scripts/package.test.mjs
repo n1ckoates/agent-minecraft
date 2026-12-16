@@ -76,12 +76,12 @@ async function fixtureRoot(t) {
   await write(path.join(root, 'skills', 'agent-minecraft', 'SKILL.md'), '# Skill\n', 0o600);
   await write(path.join(root, 'skills', 'agent-minecraft', 'agents', 'openai.yaml'), 'name: agent-minecraft\n');
   await write(path.join(root, 'skills', 'agent-minecraft', '.DS_Store'), 'junk');
-  await write(path.join(root, 'docs', 'release.md'), '# Release\n');
   await write(path.join(root, 'build', 'cli', 'go.mod'), 'module example.com/fixture\n\ngo 1.22\n');
   await write(path.join(root, 'build', 'cli', 'package.json'), JSON.stringify(source));
   // Source files that must never ship.
   await write(path.join(root, 'cli', 'main.go'), 'package main\n');
   await write(path.join(root, 'src', 'Mod.java'), 'class Mod {}\n');
+  await write(path.join(root, 'docs', 'releases.md'), '# Releases\n');
   return root;
 }
 
@@ -191,7 +191,6 @@ test('stage writes binaries, checksums and repeatable tarballs', async (t) => {
   assert.deepEqual(Object.keys(rootTar).sort(), [
     'package/README.md',
     'package/bin/agent-minecraft.cjs',
-    'package/docs/release.md',
     'package/package.json',
     'package/skills/agent-minecraft/SKILL.md',
     'package/skills/agent-minecraft/agents/openai.yaml',
@@ -222,10 +221,10 @@ test('stage writes binaries, checksums and repeatable tarballs', async (t) => {
   assert.equal(await fs.readFile(path.join(other, 'build', 'release', 'bin', 'SHA256SUMS'), 'utf8'), sums);
 });
 
-test('docs are required', async (t) => {
+test('skills are required', async (t) => {
   const root = await fixtureRoot(t);
-  await fs.rm(path.join(root, 'docs'), { recursive: true });
-  await assert.rejects(stage({ root, build: fakeBuild }), /docs is missing/);
+  await fs.rm(path.join(root, 'skills'), { recursive: true });
+  await assert.rejects(stage({ root, build: fakeBuild }), /skills is missing/);
 });
 
 test('npm installs the staged tarballs without scripts and runs the launcher', { skip: !hostSupported && 'unsupported host' }, async (t) => {

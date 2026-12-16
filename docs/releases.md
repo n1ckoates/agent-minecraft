@@ -24,20 +24,20 @@ Describe what changed and how to use it.
 
 Knope 0.23.2 applies a major change at 0.2.0 as 0.3.0. A feature or fix at 0.2.0 becomes 0.2.1. At 1.0 and above the bump matches the change type. The tool targets exactly one stable game version. `./gradlew updateMinecraft` generates the major file when the game version changes. Review and commit it alongside `package.json`. Keep only change files under `.changeset/`. Internal refactors, documentation and CI changes need no entry.
 
-Commit messages are ignored. Leave the version, changelog, release PR and tags to the workflow. The initial 0.2.0 entry describes the combined distribution.
+Commit messages are ignored. Leave the version, changelog, release PR and tags to the workflow.
 
-## One-time setup
+## Publishing setup
 
-1. Push the workflow to `main` with publishing disabled. In GitHub Actions settings allow workflows to create pull requests. The bot needs write access to the `release` branch, releases and new `v*` tags. Configure the GitHub environment `npm` for main only. This workflow removes temporary draft assets after publishing, so it assumes releases remain editable.
-2. Verify ownership of the four npm package names below. Reserve missing names with empty placeholder packages at 0.0.1 before configuring [trusted publishing](https://docs.npmjs.com/trusted-publishers/). The main package already has a placeholder. Each scoped package needs its own configuration.
+GitHub Actions may create pull requests. The bot needs write access to the `release` branch, releases and new `v*` tags. The GitHub environment `npm` is limited to main. Releases must stay editable because the workflow removes temporary draft assets after publishing.
 
-   - `agent-minecraft`
-   - `@agent-minecraft/darwin-arm64`
-   - `@agent-minecraft/darwin-x64`
-   - `@agent-minecraft/linux-x64`
+Each npm package uses GitHub Actions as its [trusted publisher](https://docs.npmjs.com/trusted-publishers/) with owner `n1ckoates`, repository `agent-minecraft`, workflow filename `ci.yml` and environment `npm`. GitHub-hosted runners obtain a short-lived OIDC credential, so no npm token is needed, and npm adds provenance automatically.
 
-3. For each package, choose GitHub Actions as the trusted publisher with permission to publish. Use owner `n1ckoates`, repository `agent-minecraft`, workflow filename `ci.yml` and environment `npm`. Configure this close to release time. npm requires a first successful publish within two days of adding the publisher. Expired configurations must be recreated. GitHub-hosted runners obtain a short-lived OIDC credential. No npm token is needed. Public repositories can use npm’s automatic provenance.
-4. When ready to publish public packages, set the GitHub repository variable `RELEASE_ENABLED` to `true`. Run CI manually on main or push to main. This publishes the current version on the first enabled run. The switch does not alter repository visibility.
+- `agent-minecraft`
+- `@agent-minecraft/darwin-arm64`
+- `@agent-minecraft/darwin-x64`
+- `@agent-minecraft/linux-x64`
+
+A new package name must exist on npm before it can have a trusted publisher. npm requires a first successful publish within two days of adding one, so configure it close to release time. CI publishes only while the repository variable `RELEASE_ENABLED` is `true`. Set it to anything else to pause releases without affecting checks.
 
 ## What CI does
 

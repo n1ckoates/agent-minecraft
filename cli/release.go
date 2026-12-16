@@ -83,8 +83,6 @@ func minecraftHome() (string, error) {
 	switch runtime.GOOS {
 	case "darwin":
 		return filepath.Join(home, "Library", "Application Support", "minecraft"), nil
-	case "windows":
-		return filepath.Join(os.Getenv("APPDATA"), ".minecraft"), nil
 	default:
 		return filepath.Join(home, ".minecraft"), nil
 	}

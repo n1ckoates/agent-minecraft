@@ -71,7 +71,7 @@ public final class Main {
         result.addProperty("command", command);
         Path pack = options.containsKey("pack") ? path(options.remove("pack")) : null;
         if (pack != null && !Files.exists(pack)) throw new IOException("Missing pack: " + pack);
-        Path scratch = Files.createTempDirectory("mcpreview-");
+        Path scratch = Files.createTempDirectory("agent-minecraft-preview-");
         try (var assets = new Assets(CLIENT, pack)) {
             if (command.equals("check")) {
                 require(0);

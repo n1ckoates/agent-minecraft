@@ -33,7 +33,7 @@ val blockDefaults = tasks.register<JavaExec>("blockDefaults") {
     dependsOn(tasks.classes)
     classpath = sourceSets.main.get().output + game
     mainClass.set("com.nickoates.agentminecraft.preview.BlockDefaults")
-    systemProperty("log4j2.configurationFile", "classpath:mcpreview-logging.xml")
+    systemProperty("log4j2.configurationFile", "classpath:agent-minecraft-preview-logging.xml")
     args(defaultsFile.get().asFile.absolutePath)
     inputs.file(rootProject.file("package.json"))
     outputs.file(defaultsFile)
@@ -56,5 +56,5 @@ tasks.register<JavaExec>("smokeTest") {
     classpath = smoke.runtimeClasspath
     mainClass.set("com.nickoates.agentminecraft.preview.SmokeTest")
     systemProperty("java.awt.headless", "true")
-    systemProperty("log4j2.configurationFile", "classpath:mcpreview-logging.xml")
+    systemProperty("log4j2.configurationFile", "classpath:agent-minecraft-preview-logging.xml")
 }
