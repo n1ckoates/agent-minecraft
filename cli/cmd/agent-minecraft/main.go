@@ -100,7 +100,7 @@ func run(args []string) error {
 			result = object{"ok": true}
 		} else {
 			var p version.Release
-			if p, err = release(root); err == nil {
+			if p, err = release(); err == nil {
 				result = object{"tool": "agent-minecraft", "version": p.Tool, "minecraft": p.Minecraft, "fabricLoader": p.FabricLoader, "java": p.Java}
 			}
 		}
@@ -141,17 +141,15 @@ func stateHome() (string, error) {
 	return filepath.Join(home, ".agent-minecraft"), nil
 }
 
-// release reads the pins embedded at build time, or package.json in root
-// for a build without them.
-func release(root string) (version.Release, error) {
-	if bundle.Metadata != nil {
-		return version.Parse(bundle.Metadata)
+func release() (version.Release, error) {
+	if bundle.Metadata == nil {
+		return version.Release{}, errors.New("missing embedded release metadata, run ./gradlew installDist")
 	}
-	return version.Read(filepath.Join(root, "package.json"))
+	return version.Parse(bundle.Metadata)
 }
 
 func installRuntime(root string, mode minecraft.Mode) (minecraft.Runtime, error) {
-	p, err := release(root)
+	p, err := release()
 	if err != nil {
 		return minecraft.Runtime{}, err
 	}
