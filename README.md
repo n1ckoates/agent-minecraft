@@ -145,6 +145,17 @@ Stop recording before closing the client. Use FFmpeg with libx264 for MP4 or lib
 
 </details>
 
+### Scan a region
+
+```sh
+agent-minecraft scan chest --radius 8
+agent-minecraft scan --from -4,60,2 --to 4,68,10
+```
+
+A radius of 1–32 reads a cube around the block containing the player's feet. Explicit corners are inclusive. Scans read the client's loaded blocks, even behind walls. Give a block ID to limit the output to its states. Scans never request missing chunks.
+
+Each row in `runs` is `[x,y,z,length,paletteIndex]`. Starting at that position, move along +X for `length` blocks with the same state in `palette`. Index `-1` marks unknown positions (unloaded or outside build height). With an ID filter, unknown positions count toward `unknown` but have no runs. Check `unknown` before concluding an area is empty. `matched` counts individual known blocks included in the result. One request can scan up to 274,625 positions across all steps. Narrow the region or supply an ID if a single scan exceeds 16,384 runs.
+
 ## Multiplayer
 
 Give each player a unique session and player name. Both clients can join the same local server, with independent controls, inventories and camera views.

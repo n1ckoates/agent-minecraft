@@ -33,6 +33,26 @@ func parseStep(a []string) (step, error) {
 	invalid := fmt.Errorf("invalid arguments for %s, see --help", a[0])
 	r := request{Op: a[0]}
 	switch a[0] {
+	case "scan":
+		args := a[1:]
+		if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+			r.Value = args[0]
+			args = args[1:]
+		}
+		switch {
+		case len(args) == 2 && args[0] == "--radius":
+			r.Radius = args[1]
+		case len(args) == 4 && args[0] == "--from" && args[2] == "--to":
+			for _, corner := range []string{args[1], args[3]} {
+				xyz := strings.Split(corner, ",")
+				if len(xyz) != 3 {
+					return step{}, invalid
+				}
+				r.At = append(r.At, xyz...)
+			}
+		default:
+			return step{}, invalid
+		}
 	case "command":
 		cmd := strings.TrimPrefix(strings.Join(a[1:], " "), "/")
 		if strings.TrimSpace(cmd) == "" || len(utf16.Encode([]rune(cmd))) > 256 || strings.IndexFunc(cmd, unicode.IsControl) >= 0 {
