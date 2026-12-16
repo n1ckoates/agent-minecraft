@@ -37,7 +37,7 @@ Each npm package uses GitHub Actions as its [trusted publisher](https://docs.npm
 - `@agent-minecraft/darwin-x64`
 - `@agent-minecraft/linux-x64`
 
-A new package name must exist on npm before it can have a trusted publisher. npm requires a first successful publish within two days of adding one, so configure it close to release time. CI publishes only while the repository variable `RELEASE_ENABLED` is `true`. Set it to anything else to pause releases without affecting checks.
+CI publishes only while the repository variable `RELEASE_ENABLED` is `true`. Set it to anything else to pause releases without affecting checks.
 
 ## What CI does
 

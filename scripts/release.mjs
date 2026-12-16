@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Release automation for agent-minecraft, run by .github/workflows/ci.yml.
-// See docs/releases.md for the flow, one-time setup and manual recovery.
+// See docs/releases.md for the flow, publishing setup and manual recovery.
 //
 //   state                  Decide whether main's version is released. Writes
 //                          version, tag, sha, minecraft and state=released|release
