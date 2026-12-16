@@ -1,4 +1,4 @@
-# Formatter and linter pins. tools/ pins Staticcheck, oxfmt and oxlint with lockfiles.
+# Formatter and linter pins. tools/ pins Staticcheck, oxfmt, oxlint and Ultracite with lockfiles.
 [versions]
 error-prone = "2.53.0"
 google-java-format = "2.0.0"

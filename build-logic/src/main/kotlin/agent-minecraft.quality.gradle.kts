@@ -12,7 +12,9 @@ val goEmbedTags = listOf("embedded")
 val goTargets = listOf("linux", "darwin")
 val tools = layout.projectDirectory.dir("tools")
 val jsDirs = listOf("bin", "scripts", "web")
-val jsSources = jsDirs.map { "$it/**/*.{ts,tsx,js,cjs,mjs}" }
+// The oxc configs and the module that resolves their Ultracite presets.
+val jsConfigs = listOf("oxfmt.config.mts", "oxlint.config.mts", "tools/ultracite.mts")
+val jsSources = jsDirs.map { "$it/**/*.{ts,tsx,mts,cts,js,cjs,mjs}" } + jsConfigs
 
 val libs = versionCatalogs.named("libs")
 val untracked = listOf("**/build/**", "**/.*/**", "**/node_modules/**")
@@ -104,12 +106,14 @@ val staticcheck =
         tags = goEmbedTags
     }
 
-// JavaScript and TypeScript: tools/package-lock.json pins oxfmt and oxlint. They
-// stay out of the release manifest in package.json.
+// JavaScript and TypeScript: tools/package-lock.json pins oxfmt, oxlint and the
+// Ultracite presets that oxfmt.config.mts, oxlint.config.mts and
+// web/oxlint.config.mts extend. They stay out of the release manifest in
+// package.json.
 val nodeModules = tools.dir("node_modules")
 val installNodeTools =
     tasks.register<Exec>("installNodeTools") {
-        description = "Install the oxfmt and oxlint versions pinned in tools/package-lock.json."
+        description = "Install the oxc tools and presets pinned in tools/package-lock.json."
         workingDir(tools)
         inputs.files(tools.file("package.json"), tools.file("package-lock.json"))
         outputs.file(nodeModules.file(".package-lock.json"))
@@ -129,7 +133,8 @@ val jsLint =
         description = "Lint JavaScript and TypeScript with oxlint."
         commandLine(
             listOf("node", nodeModules.file("oxlint/bin/oxlint").asFile.path, "--deny-warnings") +
-                jsDirs
+                jsDirs +
+                jsConfigs
         )
     }
 val jsFormatCheck =

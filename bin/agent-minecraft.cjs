@@ -1,94 +1,115 @@
 #!/usr/bin/env node
-'use strict';
+"use strict";
 
 // Runs the native agent-minecraft CLI from the platform package that npm
 // installed as an optional dependency. Uses only the Node standard library and
 // needs no install scripts, so `npm install --ignore-scripts` and `npx` work.
 
-const { spawn } = require('node:child_process');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
+const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { isMainThread } = require("node:worker_threads");
 
-const SUPPORTED = ['darwin-arm64', 'darwin-x64', 'linux-x64'];
+const SUPPORTED = ["darwin-arm64", "darwin-x64", "linux-x64"];
 
-function platformKey(platform = process.platform, arch = process.arch) {
-  return `${platform}-${arch}`;
-}
+const platformKey = (platform = process.platform, arch = process.arch) =>
+  `${platform}-${arch}`;
 
-function platformPackage(key) {
-  return `@agent-minecraft/${key}`;
-}
+const platformPackage = (key) => `@agent-minecraft/${key}`;
 
-function readVersion() {
+const readVersion = () => {
   try {
-    return JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version;
+    return JSON.parse(
+      fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf-8")
+    ).version;
   } catch {
-    return undefined;
+    // Without a readable package.json there is no version to check.
+  }
+};
+
+class LaunchError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "LaunchError";
   }
 }
 
-class LaunchError extends Error {}
-
-function resolveBinary({ platform = process.platform, arch = process.arch, paths } = {}) {
+const resolveBinary = ({
+  platform = process.platform,
+  arch = process.arch,
+  paths,
+} = {}) => {
   const key = platformKey(platform, arch);
   if (!SUPPORTED.includes(key)) {
     throw new LaunchError(
       `agent-minecraft does not provide a native CLI for ${platform} ${arch}.\n` +
-        `Supported platforms: ${SUPPORTED.join(', ')}.`,
+        `Supported platforms: ${SUPPORTED.join(", ")}.`
     );
   }
   const name = platformPackage(key);
   const version = readVersion();
   let manifest;
   try {
-    manifest = require.resolve(`${name}/package.json`, paths ? { paths } : undefined);
+    manifest = require.resolve(
+      `${name}/package.json`,
+      paths ? { paths } : undefined
+    );
   } catch {
-    const spec = version ? `agent-minecraft@${version}` : 'agent-minecraft';
+    const spec = version ? `agent-minecraft@${version}` : "agent-minecraft";
     throw new LaunchError(
-      `agent-minecraft could not find its native CLI package ${name}${version ? `@${version}` : ''}.\n` +
+      `agent-minecraft could not find its native CLI package ${name}${version ? `@${version}` : ""}.\n` +
         `npm installs it as an optional dependency for ${key}. It is missing when optional\n` +
         `dependencies were omitted (--omit=optional, --no-optional or a lockfile created on\n` +
         `another platform). Reinstall with optional dependencies, for example:\n` +
         `  npm install --global ${spec}\n` +
-        `  npx ${spec} --version`,
+        `  npx ${spec} --version`
     );
   }
   const dir = path.dirname(manifest);
   let installed;
   try {
-    installed = JSON.parse(fs.readFileSync(manifest, 'utf8')).version;
+    installed = JSON.parse(fs.readFileSync(manifest, "utf-8")).version;
   } catch {
     installed = undefined;
   }
   if (version && installed !== version) {
     throw new LaunchError(
-      `agent-minecraft ${version} found ${name}@${installed ?? 'unknown'} at ${dir}.\n` +
-        `Both packages must have the same version. Reinstall agent-minecraft@${version}.`,
+      `agent-minecraft ${version} found ${name}@${installed ?? "unknown"} at ${dir}.\n` +
+        `Both packages must have the same version. Reinstall agent-minecraft@${version}.`
     );
   }
-  const binary = path.join(dir, 'bin', 'agent-minecraft');
+  const binary = path.join(dir, "bin", "agent-minecraft");
   try {
     fs.accessSync(binary, fs.constants.X_OK);
   } catch {
-    throw new LaunchError(`agent-minecraft found ${name} but ${binary} is missing or not executable.`);
+    throw new LaunchError(
+      `agent-minecraft found ${name} but ${binary} is missing or not executable.`
+    );
   }
   return binary;
-}
+};
 
 // Replace this process where possible, so the native CLI receives signals and
 // reports its exit status directly. Otherwise run it as a child, forward
 // signals and mirror its exit.
-function run(binary, args) {
-  if (typeof process.execve === 'function' && require('node:worker_threads').isMainThread) {
+const run = (binary, args) => {
+  if (typeof process.execve === "function" && isMainThread) {
     try {
       process.execve(binary, [binary, ...args], process.env);
     } catch {
       // Fall through to a child process, e.g. when execve is unavailable.
     }
   }
-  const child = spawn(binary, args, { stdio: 'inherit' });
-  const forwarded = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT', 'SIGUSR1', 'SIGUSR2'];
+  const child = spawn(binary, args, { stdio: "inherit" });
+  const forwarded = [
+    "SIGINT",
+    "SIGTERM",
+    "SIGHUP",
+    "SIGQUIT",
+    "SIGUSR1",
+    "SIGUSR2",
+  ];
   const handlers = new Map();
   for (const signal of forwarded) {
     const handler = () => {
@@ -101,12 +122,16 @@ function run(binary, args) {
     handlers.set(signal, handler);
     process.on(signal, handler);
   }
-  child.on('error', (error) => {
-    process.stderr.write(`agent-minecraft: could not start ${binary}: ${error.message}\n`);
+  child.on("error", (error) => {
+    process.stderr.write(
+      `agent-minecraft: could not start ${binary}: ${error.message}\n`
+    );
     process.exit(1);
   });
-  child.on('exit', (code, signal) => {
-    for (const [name, handler] of handlers) process.removeListener(name, handler);
+  child.on("exit", (code, signal) => {
+    for (const [name, handler] of handlers) {
+      process.removeListener(name, handler);
+    }
     if (signal) {
       // Die from the same signal so callers see the real termination reason.
       try {
@@ -118,20 +143,32 @@ function run(binary, args) {
     }
     process.exit(code ?? 1);
   });
-}
+};
 
-function main() {
+const main = () => {
   let binary;
   try {
     binary = resolveBinary();
   } catch (error) {
-    if (!(error instanceof LaunchError)) throw error;
+    if (!(error instanceof LaunchError)) {
+      throw error;
+    }
     process.stderr.write(`${error.message}\n`);
     process.exit(1);
   }
   run(binary, process.argv.slice(2));
+};
+
+if (require.main === module) {
+  main();
 }
 
-if (require.main === module) main();
-
-module.exports = { SUPPORTED, platformKey, platformPackage, resolveBinary, run, main, LaunchError };
+module.exports = {
+  SUPPORTED,
+  platformKey,
+  platformPackage,
+  resolveBinary,
+  run,
+  main,
+  LaunchError,
+};

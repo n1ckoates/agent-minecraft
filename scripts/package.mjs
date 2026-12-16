@@ -17,78 +17,105 @@
 // pins from the source package.json. No package has
 // lifecycle scripts. Uses only the Node standard library.
 
-import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
-import launcher from '../bin/agent-minecraft.cjs';
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { promisify } from "node:util";
+
+import launcher from "../bin/agent-minecraft.cjs";
 
 const run = promisify(execFile);
 
-export const NAME = 'agent-minecraft';
+export const NAME = "agent-minecraft";
 // Gradle writes these ignored files, which the embedded tag compiles in.
-export const BUNDLE = ['package.json', 'agent-minecraft-mod.jar', 'preview.jar'];
+export const BUNDLE = [
+  "package.json",
+  "agent-minecraft-mod.jar",
+  "preview.jar",
+];
 export const TARGETS = [
-  { os: 'darwin', cpu: 'arm64', goos: 'darwin', goarch: 'arm64' },
-  { os: 'darwin', cpu: 'x64', goos: 'darwin', goarch: 'amd64' },
-  { os: 'linux', cpu: 'x64', goos: 'linux', goarch: 'amd64' },
+  { os: "darwin", cpu: "arm64", goos: "darwin", goarch: "arm64" },
+  { os: "darwin", cpu: "x64", goos: "darwin", goarch: "amd64" },
+  { os: "linux", cpu: "x64", goos: "linux", goarch: "amd64" },
 ];
 
 // Fields copied from the source manifest into published manifests.
 const SHARED_FIELDS = [
-  'description',
-  'license',
-  'author',
-  'contributors',
-  'homepage',
-  'repository',
-  'bugs',
-  'funding',
-  'minecraft',
+  "description",
+  "license",
+  "author",
+  "contributors",
+  "homepage",
+  "repository",
+  "bugs",
+  "funding",
+  "minecraft",
 ];
-const ROOT_FIELDS = [...SHARED_FIELDS, 'keywords', 'engines'];
-const SKIP_NAMES = new Set(['.DS_Store', 'Thumbs.db']);
+const ROOT_FIELDS = [...SHARED_FIELDS, "keywords", "engines"];
+const SKIP_NAMES = new Set([".DS_Store", "Thumbs.db"]);
 
 export const targetKey = (target) => `${target.os}-${target.cpu}`;
-export const platformName = (target) => launcher.platformPackage(targetKey(target));
+export const platformName = (target) =>
+  launcher.platformPackage(targetKey(target));
 
-function pick(source, fields) {
+const pick = (source, fields) => {
   const out = {};
-  for (const field of fields) if (source[field] !== undefined) out[field] = source[field];
-  return out;
-}
-
-export function checkSource(source) {
-  if (source.name !== NAME) throw new Error(`package.json name must be ${NAME}, found ${source.name}`);
-  if (typeof source.version !== 'string' || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(source.version)) {
-    throw new Error(`package.json version must be an exact semver version, found ${source.version}`);
+  for (const field of fields) {
+    if (source[field] !== undefined) {
+      out[field] = source[field];
+    }
   }
-  if (!source.minecraft?.version) throw new Error('package.json must declare minecraft.version');
+  return out;
+};
+
+export const checkSource = (source) => {
+  if (source.name !== NAME) {
+    throw new Error(`package.json name must be ${NAME}, found ${source.name}`);
+  }
+  if (
+    typeof source.version !== "string" ||
+    !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(source.version)
+  ) {
+    throw new Error(
+      `package.json version must be an exact semver version, found ${source.version}`
+    );
+  }
+  if (!source.minecraft?.version) {
+    throw new Error("package.json must declare minecraft.version");
+  }
   if (source.bin?.[NAME] !== `bin/${NAME}.cjs`) {
     throw new Error(`package.json bin must map ${NAME} to bin/${NAME}.cjs`);
   }
-  for (const field of ['dependencies', 'peerDependencies', 'bundleDependencies', 'bundledDependencies']) {
+  for (const field of [
+    "dependencies",
+    "peerDependencies",
+    "bundleDependencies",
+    "bundledDependencies",
+  ]) {
     if (source[field] && Object.keys(source[field]).length) {
-      throw new Error(`package.json ${field} must be empty; the launcher uses only the Node standard library`);
+      throw new Error(
+        `package.json ${field} must be empty; the launcher uses only the Node standard library`
+      );
     }
   }
-}
+};
 
-export function rootManifest(source) {
+export const rootManifest = (source) => {
   checkSource(source);
   return {
     name: NAME,
     version: source.version,
     ...pick(source, ROOT_FIELDS),
     bin: { [NAME]: `bin/${NAME}.cjs` },
-    files: ['bin/', 'skills/'],
-    optionalDependencies: Object.fromEntries(TARGETS.map((t) => [platformName(t), source.version])),
+    files: ["bin/", "skills/"],
+    optionalDependencies: Object.fromEntries(
+      TARGETS.map((t) => [platformName(t), source.version])
+    ),
   };
-}
+};
 
-export function platformManifest(source, target) {
+export const platformManifest = (source, target) => {
   checkSource(source);
   return {
     name: platformName(target),
@@ -100,59 +127,65 @@ export function platformManifest(source, target) {
     files: [`bin/${NAME}`],
     preferUnplugged: true,
   };
-}
+};
 
 // Pinned toolchain behaviour: these variables change the generated code.
-export function goEnv(target, base = process.env) {
-  const env = { ...base };
-  for (const key of [
-    'GOFLAGS',
-    'GOEXPERIMENT',
-    'GOAMD64',
-    'GOARM64',
-    'GOARM',
-    'GO386',
-    'GOENV',
-    'CC',
-    'CGO_CFLAGS',
-    'CGO_LDFLAGS',
-  ])
-    delete env[key];
+const UNSET_GO_ENV = new Set([
+  "GOFLAGS",
+  "GOEXPERIMENT",
+  "GOAMD64",
+  "GOARM64",
+  "GOARM",
+  "GO386",
+  "GOENV",
+  "CC",
+  "CGO_CFLAGS",
+  "CGO_LDFLAGS",
+]);
+
+export const goEnv = (target, base = process.env) => {
+  const env = Object.fromEntries(
+    Object.entries(base).filter(([key]) => !UNSET_GO_ENV.has(key))
+  );
   return {
     ...env,
-    CGO_ENABLED: '0',
+    CGO_ENABLED: "0",
     GOOS: target.goos,
     GOARCH: target.goarch,
-    GOWORK: 'off',
-    GOENV: 'off',
-    ...(target.goarch === 'amd64' ? { GOAMD64: 'v1' } : { GOARM64: 'v8.0' }),
+    GOWORK: "off",
+    GOENV: "off",
+    ...(target.goarch === "amd64" ? { GOAMD64: "v1" } : { GOARM64: "v8.0" }),
   };
-}
+};
 
-export async function goBuild({ cli, target, output, go = 'go' }) {
+export const goBuild = async ({ cli, target, output, go = "go" }) => {
   await run(
     go,
     [
-      'build',
-      '-buildvcs=false',
-      '-tags',
-      'embedded',
-      '-trimpath',
-      '-ldflags=-s -w',
-      '-o',
+      "build",
+      "-buildvcs=false",
+      "-tags",
+      "embedded",
+      "-trimpath",
+      "-ldflags=-s -w",
+      "-o",
       output,
-      './cmd/agent-minecraft',
+      "./cmd/agent-minecraft",
     ],
-    { cwd: cli, env: goEnv(target), maxBuffer: 16 << 20 },
+    { cwd: cli, env: goEnv(target), maxBuffer: 16 * 1024 * 1024 }
   );
-}
+};
 
-export async function npmPack({ dir, destination, npm = 'npm' }) {
-  const { stdout } = await run(npm, ['pack', '--ignore-scripts', '--json', '--pack-destination', destination], {
-    cwd: dir,
-    maxBuffer: 16 << 20,
-    env: { ...process.env, npm_config_ignore_scripts: 'true' },
-  });
+export const npmPack = async ({ dir, destination, npm = "npm" }) => {
+  const { stdout } = await run(
+    npm,
+    ["pack", "--ignore-scripts", "--json", "--pack-destination", destination],
+    {
+      cwd: dir,
+      maxBuffer: 16 * 1024 * 1024,
+      env: { ...process.env, npm_config_ignore_scripts: "true" },
+    }
+  );
   const [result] = JSON.parse(stdout);
   return {
     file: path.join(destination, result.filename),
@@ -160,84 +193,111 @@ export async function npmPack({ dir, destination, npm = 'npm' }) {
     shasum: result.shasum,
     files: result.files.map((f) => f.path),
   };
-}
+};
 
-async function exists(file) {
+const exists = async (file) => {
   try {
     await fs.lstat(file);
     return true;
   } catch (error) {
-    if (error.code === 'ENOENT') return false;
+    if (error.code === "ENOENT") {
+      return false;
+    }
     throw error;
   }
-}
+};
 
 // Copy regular files and directories with normalised permissions. npm fixes
 // timestamps, so only content, names and modes reach the tarball.
-async function copyTree(from, to) {
+const copyTree = async (from, to) => {
   const stat = await fs.lstat(from);
   if (stat.isDirectory()) {
     await fs.mkdir(to, { recursive: true, mode: 0o755 });
     await fs.chmod(to, 0o755);
-    const entries = (await fs.readdir(from)).filter((name) => !SKIP_NAMES.has(name)).sort();
-    for (const name of entries) await copyTree(path.join(from, name), path.join(to, name));
+    const names = await fs.readdir(from);
+    const entries = names.filter((name) => !SKIP_NAMES.has(name)).toSorted();
+    for (const name of entries) {
+      await copyTree(path.join(from, name), path.join(to, name));
+    }
   } else if (stat.isFile()) {
+    // oxlint-disable-next-line no-bitwise -- tests the execute permission bits
     await copyFile(from, to, stat.mode & 0o111 ? 0o755 : 0o644);
   } else {
     throw new Error(`${from} is not a regular file or directory`);
   }
-}
+};
 
-async function copyFile(from, to, mode) {
+const copyFile = async (from, to, mode) => {
   await fs.mkdir(path.dirname(to), { recursive: true, mode: 0o755 });
   await fs.copyFile(from, to);
   await fs.chmod(to, mode);
-}
+};
 
-async function writeJson(file, value) {
-  await fs.writeFile(file, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o644 });
+const writeJson = async (file, value) => {
+  await fs.writeFile(file, `${JSON.stringify(value, null, 2)}\n`, {
+    mode: 0o644,
+  });
   await fs.chmod(file, 0o644);
-}
+};
 
-async function sha256(file) {
-  return createHash('sha256')
+const sha256 = async (file) =>
+  createHash("sha256")
     .update(await fs.readFile(file))
-    .digest('hex');
-}
+    .digest("hex");
 
-export async function stage({
-  root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
-  release = path.join(root, 'build', 'release'),
-  cli = path.join(root, 'cli'),
-  build = goBuild,
-  pack = npmPack,
-} = {}) {
-  const source = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
-  const manifest = rootManifest(source);
-  if (!(await exists(path.join(cli, 'go.mod')))) throw new Error(`${path.join(cli, 'go.mod')} is missing`);
-  const bundle = path.join(cli, 'internal', 'bundle');
+// Checks that the Gradle build left everything the packages need.
+const checkInputs = async ({ root, cli, source }) => {
+  if (!(await exists(path.join(cli, "go.mod")))) {
+    throw new Error(`${path.join(cli, "go.mod")} is missing`);
+  }
+  const bundle = path.join(cli, "internal", "bundle");
   for (const name of BUNDLE) {
     if (!(await exists(path.join(bundle, name)))) {
-      throw new Error(`${path.join(bundle, name)} is missing. Run ./gradlew test installDist first.`);
+      throw new Error(
+        `${path.join(bundle, name)} is missing. Run ./gradlew test installDist first.`
+      );
     }
   }
   // The binary embeds this copy, so it must match what is being published.
-  const embedded = JSON.parse(await fs.readFile(path.join(bundle, 'package.json'), 'utf8'));
-  if (embedded.version !== source.version || JSON.stringify(embedded.minecraft) !== JSON.stringify(source.minecraft)) {
+  const embedded = JSON.parse(
+    await fs.readFile(path.join(bundle, "package.json"), "utf-8")
+  );
+  if (
+    embedded.version !== source.version ||
+    JSON.stringify(embedded.minecraft) !== JSON.stringify(source.minecraft)
+  ) {
     throw new Error(
-      `${path.join(bundle, 'package.json')} is stale: its version or minecraft pins differ from package.json. Run ./gradlew test installDist again.`,
+      `${path.join(bundle, "package.json")} is stale: its version or minecraft pins differ from package.json. Run ./gradlew test installDist again.`
     );
   }
-  for (const required of ['README.md', 'skills', `bin/${NAME}.cjs`]) {
-    if (!(await exists(path.join(root, required)))) throw new Error(`${path.join(root, required)} is missing`);
+  for (const required of ["README.md", "skills", `bin/${NAME}.cjs`]) {
+    if (!(await exists(path.join(root, required)))) {
+      throw new Error(`${path.join(root, required)} is missing`);
+    }
   }
+};
+
+export const stage = async ({
+  root = path.resolve(import.meta.dirname, ".."),
+  release = path.join(root, "build", "release"),
+  cli = path.join(root, "cli"),
+  build = goBuild,
+  pack = npmPack,
+} = {}) => {
+  const source = JSON.parse(
+    await fs.readFile(path.join(root, "package.json"), "utf-8")
+  );
+  const manifest = rootManifest(source);
+  await checkInputs({ root, cli, source });
 
   await fs.rm(release, { recursive: true, force: true });
-  const binDir = path.join(release, 'bin');
-  const npmDir = path.join(release, 'npm');
-  const stageDir = path.join(release, 'stage');
-  const packDir = path.join(release, 'pack');
-  for (const dir of [binDir, npmDir, stageDir, packDir]) await fs.mkdir(dir, { recursive: true });
+  const binDir = path.join(release, "bin");
+  const npmDir = path.join(release, "npm");
+  const stageDir = path.join(release, "stage");
+  const packDir = path.join(release, "pack");
+  for (const dir of [binDir, npmDir, stageDir, packDir]) {
+    await fs.mkdir(dir, { recursive: true });
+  }
 
   // Native binaries. Builds run one at a time to keep logs and caches simple.
   const binaries = [];
@@ -249,29 +309,50 @@ export async function stage({
   }
   const sums = binaries
     .map((b) => `${b.sha256}  ${path.basename(b.file)}\n`)
-    .sort()
-    .join('');
-  await fs.writeFile(path.join(binDir, 'SHA256SUMS'), sums);
+    .toSorted()
+    .join("");
+  await fs.writeFile(path.join(binDir, "SHA256SUMS"), sums);
 
   // Root package.
-  const license = (await exists(path.join(root, 'LICENSE'))) ? 'LICENSE' : undefined;
+  const license = (await exists(path.join(root, "LICENSE")))
+    ? "LICENSE"
+    : undefined;
   const rootStage = path.join(stageDir, NAME);
-  await fs.mkdir(path.join(rootStage, 'bin'), { recursive: true, mode: 0o755 });
-  await writeJson(path.join(rootStage, 'package.json'), manifest);
-  await copyFile(path.join(root, 'README.md'), path.join(rootStage, 'README.md'), 0o644);
-  await copyFile(path.join(root, 'bin', `${NAME}.cjs`), path.join(rootStage, 'bin', `${NAME}.cjs`), 0o755);
-  await copyTree(path.join(root, 'skills'), path.join(rootStage, 'skills'));
-  if (license) await copyFile(path.join(root, license), path.join(rootStage, license), 0o644);
+  await fs.mkdir(path.join(rootStage, "bin"), { recursive: true, mode: 0o755 });
+  await writeJson(path.join(rootStage, "package.json"), manifest);
+  await copyFile(
+    path.join(root, "README.md"),
+    path.join(rootStage, "README.md"),
+    0o644
+  );
+  await copyFile(
+    path.join(root, "bin", `${NAME}.cjs`),
+    path.join(rootStage, "bin", `${NAME}.cjs`),
+    0o755
+  );
+  await copyTree(path.join(root, "skills"), path.join(rootStage, "skills"));
+  if (license) {
+    await copyFile(
+      path.join(root, license),
+      path.join(rootStage, license),
+      0o644
+    );
+  }
 
   // Platform packages.
   const stages = [{ name: NAME, dir: rootStage }];
   for (const { target, file } of binaries) {
     const name = platformName(target);
     const dir = path.join(stageDir, path.basename(file));
-    await fs.mkdir(path.join(dir, 'bin'), { recursive: true, mode: 0o755 });
-    await writeJson(path.join(dir, 'package.json'), platformManifest(source, target));
-    await copyFile(file, path.join(dir, 'bin', NAME), 0o755);
-    if (license) await copyFile(path.join(root, license), path.join(dir, license), 0o644);
+    await fs.mkdir(path.join(dir, "bin"), { recursive: true, mode: 0o755 });
+    await writeJson(
+      path.join(dir, "package.json"),
+      platformManifest(source, target)
+    );
+    await copyFile(file, path.join(dir, "bin", NAME), 0o755);
+    if (license) {
+      await copyFile(path.join(root, license), path.join(dir, license), 0o644);
+    }
     stages.push({ name, dir });
   }
 
@@ -291,13 +372,16 @@ export async function stage({
   }
   await fs.rm(packDir, { recursive: true, force: true });
   return { version: manifest.version, binaries, packages };
-}
+};
 
-async function main() {
+const main = async () => {
   const result = await stage();
   const report = {
     version: result.version,
-    binaries: result.binaries.map((b) => ({ file: path.relative(process.cwd(), b.file), sha256: b.sha256 })),
+    binaries: result.binaries.map((b) => ({
+      file: path.relative(process.cwd(), b.file),
+      sha256: b.sha256,
+    })),
     packages: result.packages.map((p) => ({
       name: p.name,
       file: path.relative(process.cwd(), p.file),
@@ -305,11 +389,15 @@ async function main() {
     })),
   };
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-}
+};
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch((error) => {
-    process.stderr.write(`package: ${error.stderr?.toString().trim() || error.message}\n`);
+if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
+  try {
+    await main();
+  } catch (error) {
+    process.stderr.write(
+      `package: ${error.stderr?.toString().trim() || error.message}\n`
+    );
     process.exitCode = 1;
-  });
+  }
 }
