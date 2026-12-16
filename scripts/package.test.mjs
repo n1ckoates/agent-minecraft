@@ -79,7 +79,7 @@ async function fixtureRoot(t) {
   await write(path.join(root, 'docs', 'releases.md'), '# Release\n');
   // Source files and bundled components that must never ship in an npm package.
   await write(path.join(root, 'cli', 'go.mod'), 'module example.com/fixture\n\ngo 1.22\n');
-  await write(path.join(root, 'cli', 'main.go'), 'package main\n');
+  await write(path.join(root, 'cli', 'cmd', 'agent-minecraft', 'main.go'), 'package main\n');
   await write(path.join(root, 'cli', 'internal', 'bundle', 'package.json'), JSON.stringify(source));
   await write(path.join(root, 'cli', 'internal', 'bundle', 'agent-minecraft-mod.jar'), 'mod');
   await write(path.join(root, 'cli', 'internal', 'bundle', 'preview.jar'), 'preview');
@@ -365,7 +365,7 @@ for (const mode of ['execve', 'spawn']) {
 test('real go cross-compiles every target with the embedded tag', { skip: !hasGo && 'go unavailable' }, async (t) => {
   const cli = await tempDir(t);
   await write(path.join(cli, 'go.mod'), 'module example.com/fixture\n\ngo 1.22\n');
-  await write(path.join(cli, 'main.go'), 'package main\n\nimport ("fmt"; "os"; "runtime"; "example.com/fixture/internal/bundle")\n\nfunc main() { fmt.Println(string(bundle.Data), runtime.GOOS, runtime.GOARCH, len(os.Args)-1) }\n');
+  await write(path.join(cli, 'cmd', 'agent-minecraft', 'main.go'), 'package main\n\nimport ("fmt"; "os"; "runtime"; "example.com/fixture/internal/bundle")\n\nfunc main() { fmt.Println(string(bundle.Data), runtime.GOOS, runtime.GOARCH, len(os.Args)-1) }\n');
   await write(path.join(cli, 'internal', 'bundle', 'embedded.go'), '//go:build embedded\n\npackage bundle\n\nimport _ "embed"\n\n//go:embed data.txt\nvar Data []byte\n');
   await write(path.join(cli, 'internal', 'bundle', 'fallback.go'), '//go:build !embedded\n\npackage bundle\n\nvar Data = []byte("plain")\n');
   await write(path.join(cli, 'internal', 'bundle', 'data.txt'), 'embedded');

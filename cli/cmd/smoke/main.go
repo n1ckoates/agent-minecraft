@@ -1,7 +1,7 @@
 // Command smoke drives the real agent-minecraft CLI through one disposable,
 // hidden, foreground client session and reports what it observed.
 //
-//	cd cli && go run ./smoke [--server 127.0.0.1:PORT]
+//	cd cli && go run ./cmd/smoke [--server 127.0.0.1:PORT]
 //
 // Without --server it checks startup, the title screen, screenshots, events,
 // recording and error diagnostics. With --server it also joins a trusted,
@@ -119,8 +119,24 @@ func run() int {
 	}
 	r.cli = filepath.Join(root, "agent-minecraft")
 	r.out = filepath.Join(root, "build", "smoke", r.session)
+	// Keep the same isolated checkout state even when a long worktree path
+	// would overflow the macOS Unix socket limit.
+	home := root
+	if len(filepath.Join(root, ".sessions", r.session, "control.sock")) >= 104 {
+		temp, err := os.MkdirTemp("/tmp", "am-smoke-")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		defer os.RemoveAll(temp)
+		home = filepath.Join(temp, "home")
+		if err := os.Symlink(root, home); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+	}
 	r.sessionDir = filepath.Join(root, ".sessions", r.session)
-	r.socket = filepath.Join(r.sessionDir, "control.sock")
+	r.socket = filepath.Join(home, ".sessions", r.session, "control.sock")
 	if err := os.MkdirAll(r.out, 0o755); err != nil {
 		fmt.Fprintln(os.Stderr, "smoke:", err)
 		return 2
@@ -153,7 +169,7 @@ func run() int {
 		r.env = append(r.env, kv)
 	}
 
-	r.env = append(r.env, "AGENT_MINECRAFT_HOME="+root)
+	r.env = append(r.env, "AGENT_MINECRAFT_HOME="+home)
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), timeout-cleanupBudget)
 	defer cancel()
@@ -204,7 +220,7 @@ const cleanupBudget = 90 * time.Second
 func checkout() (string, error) {
 	var candidates []string
 	if _, file, _, ok := runtime.Caller(0); ok && filepath.IsAbs(file) {
-		candidates = append(candidates, filepath.Join(filepath.Dir(file), "..", ".."))
+		candidates = append(candidates, filepath.Join(filepath.Dir(file), "..", "..", ".."))
 	}
 	if wd, err := os.Getwd(); err == nil {
 		candidates = append(candidates, filepath.Join(wd, ".."), wd)

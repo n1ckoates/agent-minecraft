@@ -20,17 +20,17 @@ extra["release"] = mapOf(
 val cli = file("cli")
 val goSources = fileTree(cli) {
     include("**/*.go", "go.mod", "go.sum")
-    exclude("**/*_test.go", "smoke/**")
+    exclude("**/*_test.go", "cmd/smoke/**")
 }
 
 // Compile the resolver without the JARs it helps build.
 val bootstrap = layout.buildDirectory.file("native/bootstrap")
 val goBootstrap = tasks.register<Exec>("goBootstrap") {
     workingDir(cli)
-    inputs.files(goSources)
+    inputs.files(goSources.matching { include("cmd/bootstrap/**", "internal/minecraft/**", "internal/version/**", "go.mod", "go.sum") })
     inputs.property("host", System.getProperty("os.name") + System.getProperty("os.arch"))
     outputs.file(bootstrap)
-    commandLine("go", "build", "-trimpath", "-o", bootstrap.get().asFile, ".")
+    commandLine("go", "build", "-trimpath", "-o", bootstrap.get().asFile, "./cmd/bootstrap")
 }
 val goTest = tasks.register<Exec>("goTest") {
     workingDir(cli)
@@ -85,7 +85,7 @@ val goBuild = tasks.register<Exec>("goBuild") {
     workingDir(cli)
     outputs.file(binary)
     environment("CGO_ENABLED", "0")
-    commandLine("go", "build", "-buildvcs=false", "-tags", "embedded", "-trimpath", "-ldflags=-s -w", "-o", binary.get().asFile, ".")
+    commandLine("go", "build", "-buildvcs=false", "-tags", "embedded", "-trimpath", "-ldflags=-s -w", "-o", binary.get().asFile, "./cmd/agent-minecraft")
 }
 tasks.assemble { dependsOn(goBuild) }
 tasks.register<Sync>("installDist") {
@@ -98,7 +98,7 @@ tasks.register<Exec>("smokeTest") {
     description = "Manually exercise a hidden client. Add -Pserver=127.0.0.1:PORT for multiplayer checks."
     dependsOn("installDist")
     workingDir(cli)
-    commandLine("go", "run", "./smoke")
+    commandLine("go", "run", "./cmd/smoke")
     providers.gradleProperty("server").orNull?.let { args("--server", it) }
 }
 
