@@ -1,17 +1,20 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 const command = 'npm install -g agent-minecraft';
 
+// Clipboard support never changes, and the server can't copy anything.
+const subscribe = () => () => {};
+const clipboardAvailable = () => Boolean(navigator.clipboard?.writeText);
+const serverClipboard = () => false;
+
 export default function InstallCommand() {
   const code = useRef<HTMLElement>(null);
-  const [canCopy, setCanCopy] = useState(false);
+  const clipboard = useSyncExternalStore(subscribe, clipboardAvailable, serverClipboard);
+  const [blocked, setBlocked] = useState(false);
   const [message, setMessage] = useState('');
-
-  useEffect(() => {
-    setCanCopy(Boolean(navigator.clipboard?.writeText));
-  }, []);
+  const canCopy = clipboard && !blocked;
 
   useEffect(() => {
     if (!message) return;
@@ -25,7 +28,7 @@ export default function InstallCommand() {
       setMessage('Copied');
     } catch {
       // Let the user copy the command manually if clipboard access is blocked.
-      setCanCopy(false);
+      setBlocked(true);
       if (code.current) window.getSelection()?.selectAllChildren(code.current);
       setMessage('Copy the selected command');
     }

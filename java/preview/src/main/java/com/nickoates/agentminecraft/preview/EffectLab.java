@@ -256,7 +256,7 @@ public final class EffectLab {
             try (Reader reader = file.get().openAsReader()) {
                 for (var e : JsonParser.parseReader(reader).getAsJsonObject().entrySet()) {
                     try {
-                        sounds.fromJson(e.getValue(), SoundEventRegistration.class);
+                        var _ = sounds.fromJson(e.getValue(), SoundEventRegistration.class);
                     } catch (RuntimeException x) {
                         fail(ns + ":sounds.json " + e.getKey() + ": " + x.getMessage());
                     }

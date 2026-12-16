@@ -263,7 +263,7 @@ func (in Installer) fabricProfile(ctx context.Context, client *http.Client) (pro
 		return profileJSON{}, err
 	}
 	if profile.InheritsFrom != p.Minecraft {
-		return profileJSON{}, fmt.Errorf("Fabric profile targets Minecraft %s, expected %s", profile.InheritsFrom, p.Minecraft)
+		return profileJSON{}, fmt.Errorf("the Fabric profile targets Minecraft %s, expected %s", profile.InheritsFrom, p.Minecraft)
 	}
 	if profile.MainClass != knotMainClass {
 		return profileJSON{}, fmt.Errorf("unexpected Fabric main class %q", profile.MainClass)

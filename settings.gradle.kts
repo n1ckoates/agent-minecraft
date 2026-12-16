@@ -1,3 +1,5 @@
+pluginManagement { includeBuild("build-logic") }
+
 rootProject.name = "agent-minecraft"
 
 // The Fabric mod and the offline renderer are ordinary sibling Java projects.

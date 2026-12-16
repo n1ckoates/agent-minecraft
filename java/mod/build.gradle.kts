@@ -1,5 +1,5 @@
 // The Fabric mod that runs inside each live client.
-plugins { java }
+plugins { id("agent-minecraft.error-prone") }
 group = "com.nickoates.agentminecraft"
 version = rootProject.version
 repositories { mavenCentral() }

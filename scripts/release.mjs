@@ -71,7 +71,7 @@ export function changelogSection(changelog, version) {
   const heading = new RegExp(`^## ${version.replaceAll('.', '\\.')}(\\s|$)`);
   const start = lines.findIndex((line) => heading.test(line));
   if (start < 0) return null;
-  let end = lines.findIndex((line, i) => i > start && /^## /.test(line));
+  let end = lines.findIndex((line, i) => i > start && line.startsWith('## '));
   if (end < 0) end = lines.length;
   return lines.slice(start + 1, end).join('\n').trim();
 }

@@ -1,5 +1,5 @@
 // Minecraft save readers, registry defaults, codecs and GPU effects for the Go CLI.
-plugins { java }
+plugins { id("agent-minecraft.error-prone") }
 group = "com.nickoates.agentminecraft.preview"
 version = rootProject.version
 repositories { mavenCentral() }

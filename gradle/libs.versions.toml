@@ -1,0 +1,11 @@
+# Formatter and linter pins. tools/ pins Staticcheck, oxfmt and oxlint with lockfiles.
+[versions]
+error-prone = "2.53.0"
+google-java-format = "2.0.0"
+ktfmt = "0.64"
+
+[libraries]
+error-prone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "error-prone" }
+# Gradle plugins that build-logic compiles against.
+error-prone-gradle = { module = "net.ltgt.gradle:gradle-errorprone-plugin", version = "5.2.0" }
+spotless-gradle = { module = "com.diffplug.spotless:spotless-plugin-gradle", version = "8.12.0" }

@@ -57,8 +57,8 @@ CI checks PRs and main pushes with Gradle, Go and Node. Live Minecraft and GPU t
 ## Local checks
 
 ```sh
-./gradlew test installDist
-(cd cli && go vet ./... && go vet -tags embedded ./... && go test -tags embedded ./internal/bundle)
+./gradlew check installDist
+(cd cli && go test -tags embedded ./internal/bundle)
 node --test scripts/*.test.mjs
 node scripts/package.mjs
 knope --validate
