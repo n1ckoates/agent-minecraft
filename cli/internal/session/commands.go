@@ -3,14 +3,11 @@
 package session
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"regexp"
 	"strconv"
-	"time"
 
 	"github.com/n1ckoates/agent-minecraft/cli/internal/recording"
 )
@@ -51,13 +48,13 @@ func (s *Session) Execute(a []string) (object, error) {
 			return listSessions(s.root)
 		case "close":
 			pid := s.pid()
-			result, err := s.request(a)
+			result, err := s.request(request{Op: a[0]})
 			if err == nil {
 				err = s.waitExit(pid)
 			}
 			return result, err
 		default:
-			return s.request(a)
+			return s.request(request{Op: a[0]})
 		}
 	case "launch":
 		return s.launch(a[1:])
@@ -69,14 +66,14 @@ func (s *Session) Execute(a []string) (object, error) {
 		if err != nil {
 			return nil, err
 		}
-		return s.request([]string{"connect", p})
+		return s.request(request{Op: "connect", Port: p})
 	case "record":
 		wire, err := recording.Args(a, s.root)
 		if err != nil {
 			return nil, err
 		}
-		result, err := s.request(wire)
-		if err == nil && a[1] == "stop" {
+		result, err := s.request(request{Op: "record", Action: wire.Action, Path: wire.Path, FPS: wire.FPS, ContactSheet: wire.ContactSheet})
+		if err == nil && wire.Action == "stop" {
 			err = recording.Finish(result, s.dir, s.root)
 		}
 		return result, err
@@ -87,43 +84,9 @@ func (s *Session) Execute(a []string) (object, error) {
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.request(step.args)
+	result, err := s.request(step.req)
 	if err == nil {
 		err = step.publish(s.dir, result)
 	}
 	return result, err
-}
-
-func (s *Session) request(args []string) (object, error) {
-	deadline := time.Now().Add(70 * time.Second)
-	if args[0] == "batch" {
-		deadline = time.Now().Add(140 * time.Second)
-	}
-	var conn net.Conn
-	for {
-		c, err := net.DialTimeout("unix", s.socket, 2*time.Second)
-		if err == nil {
-			conn = c
-			break
-		}
-		if args[0] != "wait" || args[1] != "menu" || time.Until(deadline) < 10*time.Second {
-			return nil, fmt.Errorf("session unavailable, run launch first (%s): %w", s.log, err)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	defer conn.Close()
-	if err := conn.SetDeadline(deadline); err != nil {
-		return nil, err
-	}
-	if err := json.NewEncoder(conn).Encode(args); err != nil {
-		return nil, err
-	}
-	var reply object
-	if err := json.NewDecoder(conn).Decode(&reply); err != nil {
-		return nil, fmt.Errorf("client reply failed, see %s: %w", s.log, err)
-	}
-	if msg, ok := reply["error"].(string); ok {
-		return nil, errors.New(msg)
-	}
-	return reply, nil
 }

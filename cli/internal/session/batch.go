@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf16"
@@ -19,23 +18,26 @@ import (
 var frameFile = regexp.MustCompile(`^frame-[0-9]+\.png$`)
 
 type step struct {
-	args []string
+	req  request
 	dest string
 }
 
+// parseStep checks CLI syntax and builds the request. The client checks
+// values such as slot numbers and tick counts against game rules.
 func parseStep(a []string) (step, error) {
 	if len(a) == 0 {
 		return step{}, errors.New("empty step")
 	}
 	n := len(a)
 	invalid := fmt.Errorf("invalid arguments for %s, see --help", a[0])
+	r := request{Op: a[0]}
 	switch a[0] {
 	case "command":
 		cmd := strings.TrimPrefix(strings.Join(a[1:], " "), "/")
 		if strings.TrimSpace(cmd) == "" || len(utf16.Encode([]rune(cmd))) > 256 || strings.IndexFunc(cmd, unicode.IsControl) >= 0 {
 			return step{}, invalid
 		}
-		a = []string{"command", cmd}
+		r.Text = cmd
 	case "screenshot":
 		if n != 2 || !strings.HasSuffix(a[1], ".png") {
 			return step{}, invalid
@@ -47,52 +49,78 @@ func parseStep(a []string) (step, error) {
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return step{}, err
 		}
-		return step{a[:1], path}, nil
+		return step{r, path}, nil
 	case "events":
-		if !(n == 1 || n == 2 && a[1] == "clear" || n == 3 && a[1] == "--since") {
+		switch {
+		case n == 1:
+		case n == 2 && a[1] == "clear":
+			r.Clear = true
+		case n == 3 && a[1] == "--since":
+			r.Since = a[2]
+		default:
 			return step{}, invalid
 		}
 	case "wait":
 		if n < 2 {
 			return step{}, invalid
 		}
+		r.Condition = a[1]
 		switch a[1] {
 		case "ready", "menu", "pack":
 			if n != 2 {
 				return step{}, invalid
 			}
-		case "world", "screen", "ticks", "item":
+		case "ticks":
 			if n != 3 {
 				return step{}, invalid
 			}
+			r.Ticks = a[2]
+		case "world", "screen", "item":
+			if n != 3 {
+				return step{}, invalid
+			}
+			r.Value = a[2]
 		case "entity", "effect":
 			if n != 3 && !(n == 4 && a[3] == "--gone") {
 				return step{}, invalid
 			}
+			r.Value, r.Gone = a[2], n == 4
 		case "block":
 			if n != 6 {
 				return step{}, invalid
 			}
+			r.At, r.Value = a[2:5], a[5]
 		case "position":
 			if n != 5 && !(n == 7 && a[5] == "--radius") {
 				return step{}, invalid
+			}
+			r.At = a[2:5]
+			if n == 7 {
+				r.Radius = a[6]
 			}
 		case "chat", "sound":
 			end := n
 			if a[n-1] == "--new" {
 				end--
+				r.New = true
 			} else if n >= 4 && a[n-2] == "--since" {
 				end -= 2
+				r.Since = a[n-1]
 			}
 			if end < 3 || a[1] == "sound" && end != 3 || strings.TrimSpace(strings.Join(a[2:end], " ")) == "" {
 				return step{}, invalid
 			}
-			a = append([]string{"wait", a[1], strings.Join(a[2:end], " ")}, a[end:]...)
+			r.Value = strings.Join(a[2:end], " ")
 		default:
 			return step{}, invalid
 		}
 	case "look-at":
-		if !(n == 4 && a[1] != "entity" || n == 3 && a[1] == "entity") {
+		switch {
+		case n == 4 && a[1] != "entity":
+			r.At = a[1:4]
+		case n == 3 && a[1] == "entity":
+			r.Entity = a[2]
+		default:
 			return step{}, invalid
 		}
 	case "move":
@@ -104,22 +132,34 @@ func parseStep(a []string) (step, error) {
 		default:
 			return step{}, invalid
 		}
+		r.Key, r.Ticks = a[1], a[2]
 	case "type":
 		if n < 2 {
 			return step{}, invalid
 		}
-		a = []string{"type", strings.Join(a[1:], " ")}
+		r.Text = strings.Join(a[1:], " ")
 	case "mouse":
 		if n < 3 || (a[1] != "move" && a[1] != "click" && a[1] != "down" && a[1] != "up" && a[1] != "scroll") {
 			return step{}, invalid
 		}
+		r.Args = a[1:]
 	default:
 		counts := map[string]int{"snapshot": 1, "attack": 1, "use": 1, "slot": 2, "press": 2, "keydown": 2, "keyup": 2, "look": 3, "block": 4}
 		if counts[a[0]] != n {
 			return step{}, invalid
 		}
+		switch a[0] {
+		case "slot":
+			r.Slot = a[1]
+		case "press", "keydown", "keyup":
+			r.Key = a[1]
+		case "look":
+			r.Yaw, r.Pitch = a[1], a[2]
+		case "block":
+			r.At = a[1:4]
+		}
 	}
-	return step{a, ""}, nil
+	return step{r, ""}, nil
 }
 
 func (st step) publish(dir string, row object) error {
@@ -200,15 +240,11 @@ func (s *Session) batch(args []string, input io.Reader) (object, error) {
 	if err != nil {
 		return nil, err
 	}
-	commands := make([][]string, len(steps))
+	batch := request{Op: "batch", Bail: bail, Steps: make([]request, len(steps))}
 	for i, st := range steps {
-		commands[i] = st.args
+		batch.Steps[i] = st.req
 	}
-	wire, err := json.Marshal(commands)
-	if err != nil {
-		return nil, err
-	}
-	reply, err := s.request([]string{"batch", strconv.FormatBool(bail), string(wire)})
+	reply, err := s.request(batch)
 	if err != nil {
 		return nil, err
 	}

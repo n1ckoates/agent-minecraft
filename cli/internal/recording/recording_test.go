@@ -19,8 +19,8 @@ func TestRecordArgsFormatsAndFrameRate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"record", "start", out, "30", "false"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %q, want %q", got, want)
+	if want := (Command{Action: "start", Path: out, FPS: "30"}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
 	}
 	if _, err := os.Stat(filepath.Dir(out)); err != nil {
 		t.Fatal("parent directory was not created")
@@ -31,8 +31,8 @@ func TestRecordArgsFormatsAndFrameRate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"record", "start", webm, "60", "true"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %q, want %q", got, want)
+	if want := (Command{Action: "start", Path: webm, FPS: "60", ContactSheet: true}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
 	}
 
 	for _, rate := range []string{"0", "-1", "61", "abc"} {
@@ -63,12 +63,12 @@ func TestRecordArgsRelativeAndStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	wd, _ := os.Getwd()
-	if got[2] != filepath.Join(wd, "b.mp4") {
-		t.Fatalf("output %q is not absolute and clean", got[2])
+	if got.Path != filepath.Join(wd, "b.mp4") {
+		t.Fatalf("output %q is not absolute and clean", got.Path)
 	}
 	got, err = Args([]string{"record", "stop"}, dir)
-	if err != nil || !reflect.DeepEqual(got, []string{"record", "stop"}) {
-		t.Fatalf("stop: %q %v", got, err)
+	if err != nil || !reflect.DeepEqual(got, Command{Action: "stop"}) {
+		t.Fatalf("stop: %+v %v", got, err)
 	}
 }
 

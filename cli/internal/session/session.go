@@ -148,8 +148,10 @@ func (s *Session) launch(args []string) (object, error) {
 	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil || s.alive(s.pid()) {
 		return nil, errors.New("session already running, try snapshot or another --session")
 	}
-	if err = os.Remove(s.socket); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
+	for _, stale := range []string{s.socket, filepath.Join(s.dir, protocolMarker)} {
+		if err = os.Remove(stale); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
 	}
 	rt, err := s.client()
 	if err != nil {
@@ -218,7 +220,7 @@ func (s *Session) launch(args []string) (object, error) {
 			if _, err := os.Stat(s.socket); err != nil {
 				continue
 			}
-			state, err := s.request([]string{"snapshot"})
+			state, err := s.request(request{Op: "snapshot"})
 			// A concurrent connect can consume the first menu tick.
 			if err != nil || (state["menu"] != true && state["ready"] != true) {
 				continue
