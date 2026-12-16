@@ -2,7 +2,7 @@
 set -eu
 root=$(dirname "$(realpath "$0")")
 dist="$root/build/install/agent-minecraft"
-if [ ! -x "$dist/bin/agent-minecraft" ] || ! cmp -s "$root/package.json" "$root/build/cli/package.json"; then
+if [ ! -x "$dist/bin/agent-minecraft" ] || ! cmp -s "$root/package.json" "$root/cli/internal/bundle/package.json"; then
     (cd "$root" && ./gradlew -q installDist) >&2
 fi
 exec "$dist/bin/agent-minecraft" "$@"

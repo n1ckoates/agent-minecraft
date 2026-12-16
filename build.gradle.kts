@@ -1,93 +1,88 @@
 import groovy.json.JsonSlurper
 
-plugins { java }
+// Orchestrates the Go CLI and the Java projects in java/. Pins come from package.json.
+plugins { base }
 
 group = "com.nickoates.agentminecraft"
-repositories { mavenCentral() }
 val pinsFile = file("package.json")
 val pkg = JsonSlurper().parse(pinsFile) as Map<*, *>
 val pins = pkg["minecraft"] as Map<*, *>
 val loader = pins["fabricLoader"] as Map<*, *>
 version = pkg["version"] as String
-val toolVersion = version.toString()
-val jdk = pins["java"] as Int
-java.toolchain.languageVersion = JavaLanguageVersion.of(jdk)
+// Read by java/mod and java/preview.
+extra["jdk"] = pins["java"] as Int
+extra["release"] = mapOf(
+    "toolVersion" to version.toString(), "minecraft" to pins["version"]!!,
+    "loader" to loader["version"]!!, "jdk" to pins["java"]!!,
+)
 
-// Compile the resolver without the two JARs it helps build.
+// Recursive Go inputs. Tests and the smoke command are not part of the CLI binary.
+val cli = file("cli")
+val goSources = fileTree(cli) {
+    include("**/*.go", "go.mod", "go.sum")
+    exclude("**/*_test.go", "smoke/**")
+}
+
+// Compile the resolver without the JARs it helps build.
 val bootstrap = layout.buildDirectory.file("native/bootstrap")
-val goSources = fileTree("cli") { include("*.go", "go.mod"); exclude("*_test.go") }
 val goBootstrap = tasks.register<Exec>("goBootstrap") {
-    workingDir("cli")
+    workingDir(cli)
     inputs.files(goSources)
     inputs.property("host", System.getProperty("os.name") + System.getProperty("os.arch"))
     outputs.file(bootstrap)
     commandLine("go", "build", "-trimpath", "-o", bootstrap.get().asFile, ".")
 }
 val goTest = tasks.register<Exec>("goTest") {
-    workingDir("cli")
+    workingDir(cli)
     commandLine("go", "test", "./...")
 }
-dependencies {
-    implementation("com.google.code.gson:gson:2.13.2")
-    testImplementation(platform("org.junit:junit-bom:5.13.4"))
-    testImplementation("org.junit.jupiter:junit-jupiter")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+tasks.register("test") {
+    group = "verification"
+    description = "Runs the Go tests. The Java projects add their own test tasks."
+    dependsOn(goTest)
 }
-tasks.test { useJUnitPlatform(); dependsOn(goTest) }
-tasks.jar { enabled = false }
+tasks.check { dependsOn("test") }
 
-// Only the mod needs Minecraft on its compile classpath.
-sourceSets.main { java.srcDir("src/shared/java") }
+// Each Java project compiles against exactly the installer's ordered classpath.
 fun resolveGame(name: String, preview: Boolean): FileCollection {
     val output = layout.buildDirectory.file("$name-classpath.txt")
     val resolve = tasks.register<Exec>(name) {
         dependsOn(goBootstrap)
         inputs.file(pinsFile)
-        workingDir("cli")
+        workingDir(cli)
         commandLine(bootstrap.get().asFile, if (preview) "vanilla" else "mod", output.get().asFile)
     }
     return files(resolve.map {
         output.get().asFile.readText().split(File.pathSeparatorChar).map(::File)
     })
 }
-val game = resolveGame("runtimeFiles", false)
+extra["modGame"] = resolveGame("runtimeFiles", false)
 extra["previewGame"] = resolveGame("previewFiles", true)
-val mod = sourceSets.create("mod") {
-    compileClasspath += sourceSets.main.get().output + game
+
+// Native and cross builds embed these generated, ignored files beside the tracked
+// Go sources. Minecraft itself is never bundled.
+val bundleDir = file("cli/internal/bundle")
+val bundled = mapOf(
+    "package.json" to pinsFile,
+    "agent-minecraft-mod.jar" to project(":mod").layout.buildDirectory.file("libs/agent-minecraft-mod.jar").get().asFile,
+    "preview.jar" to project(":preview").layout.buildDirectory.file("libs/preview.jar").get().asFile,
+).mapKeys { bundleDir.resolve(it.key) }
+val bundle = tasks.register("bundle") {
+    description = "Writes the pins and Java components for the embedded Go build."
+    dependsOn(":mod:jar", ":preview:jar")
+    inputs.files(bundled.values)
+    outputs.files(bundled.keys)
+    doLast { bundled.forEach { (target, source) -> source.copyTo(target, overwrite = true) } }
 }
-tasks.named<ProcessResources>(mod.processResourcesTaskName) {
-    inputs.file(pinsFile)
-    inputs.property("toolVersion", toolVersion)
-    filesMatching(listOf("fabric.mod.json","agent-minecraft.mixins.json")) {
-        expand("minecraft" to pins["version"]!!,
-               "loader" to loader["version"]!!, "jdk" to jdk,
-               "toolVersion" to toolVersion)
-    }
-}
-tasks.named<JavaCompile>(mod.compileJavaTaskName) {
-    inputs.file(pinsFile)
-    dependsOn("runtimeFiles")
-    options.compilerArgs.add("-proc:none")
-}
-val modJar = tasks.register<Jar>("modJar") {
-    from(mod.output, sourceSets.main.get().output)
-    archiveFileName.set("agent-minecraft-mod.jar")
-}
-// Native and cross builds share these exact inputs. Minecraft itself is never bundled.
-val staged = layout.buildDirectory.dir("cli")
-val stageCLI = tasks.register<Sync>("stageCLI") {
-    dependsOn(":preview:jar")
-    into(staged)
-    from(goSources)
-    from(pinsFile)
-    from(modJar)
-    from(project(":preview").layout.buildDirectory.file("libs/preview.jar"))
-}
+tasks.clean { delete(bundled.keys) }
+
 val binary = layout.buildDirectory.file("native/agent-minecraft")
 val goBuild = tasks.register<Exec>("goBuild") {
-    dependsOn(stageCLI)
-    inputs.dir(staged)
-    workingDir(staged)
+    dependsOn(bundle)
+    inputs.files(goSources)
+    inputs.files(bundled.keys)
+    inputs.property("host", System.getProperty("os.name") + System.getProperty("os.arch"))
+    workingDir(cli)
     outputs.file(binary)
     environment("CGO_ENABLED", "0")
     commandLine("go", "build", "-buildvcs=false", "-tags", "embedded", "-trimpath", "-ldflags=-s -w", "-o", binary.get().asFile, ".")
@@ -102,7 +97,7 @@ tasks.register<Exec>("smokeTest") {
     group = "verification"
     description = "Manually exercise a hidden client. Add -Pserver=127.0.0.1:PORT for multiplayer checks."
     dependsOn("installDist")
-    workingDir("cli")
+    workingDir(cli)
     commandLine("go", "run", "./smoke")
     providers.gradleProperty("server").orNull?.let { args("--server", it) }
 }

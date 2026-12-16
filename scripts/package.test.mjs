@@ -12,7 +12,7 @@ import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 
-import { TARGETS, goBuild, goEnv, platformManifest, rootManifest, stage, targetKey } from './package.mjs';
+import { BUNDLE, TARGETS, goBuild, goEnv, platformManifest, rootManifest, stage, targetKey } from './package.mjs';
 
 const run = promisify(execFile);
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -76,12 +76,14 @@ async function fixtureRoot(t) {
   await write(path.join(root, 'skills', 'agent-minecraft', 'SKILL.md'), '# Skill\n', 0o600);
   await write(path.join(root, 'skills', 'agent-minecraft', 'agents', 'openai.yaml'), 'name: agent-minecraft\n');
   await write(path.join(root, 'skills', 'agent-minecraft', '.DS_Store'), 'junk');
-  await write(path.join(root, 'build', 'cli', 'go.mod'), 'module example.com/fixture\n\ngo 1.22\n');
-  await write(path.join(root, 'build', 'cli', 'package.json'), JSON.stringify(source));
-  // Source files that must never ship.
+  await write(path.join(root, 'docs', 'releases.md'), '# Release\n');
+  // Source files and bundled components that must never ship in an npm package.
+  await write(path.join(root, 'cli', 'go.mod'), 'module example.com/fixture\n\ngo 1.22\n');
   await write(path.join(root, 'cli', 'main.go'), 'package main\n');
-  await write(path.join(root, 'src', 'Mod.java'), 'class Mod {}\n');
-  await write(path.join(root, 'docs', 'releases.md'), '# Releases\n');
+  await write(path.join(root, 'cli', 'internal', 'bundle', 'package.json'), JSON.stringify(source));
+  await write(path.join(root, 'cli', 'internal', 'bundle', 'agent-minecraft-mod.jar'), 'mod');
+  await write(path.join(root, 'cli', 'internal', 'bundle', 'preview.jar'), 'preview');
+  await write(path.join(root, 'java', 'mod', 'src', 'main', 'java', 'Mod.java'), 'class Mod {}\n');
   return root;
 }
 
@@ -89,6 +91,8 @@ async function fixtureRoot(t) {
 async function fakeBuild({ target, output }) {
   await write(output, `#!/bin/sh\necho "native ${targetKey(target)} $*"\n`, 0o700);
 }
+
+const hasGo = spawnSync('go', ['version']).status === 0;
 
 test('root manifest is publishable and pins platform packages exactly', () => {
   const manifest = rootManifest(source);
@@ -149,16 +153,28 @@ test('go environment is pinned per target', () => {
   assert.equal(goEnv(TARGETS[0], {}).GOARM64, 'v8.0');
 });
 
-test('stage fails clearly without installDist output', async (t) => {
-  const root = await fixtureRoot(t);
-  await fs.rm(path.join(root, 'build', 'cli'), { recursive: true });
-  await assert.rejects(stage({ root, build: fakeBuild }), /build\/cli\/go\.mod is missing. Run \.\/gradlew test installDist/);
-});
+for (const name of BUNDLE) {
+  test(`stage fails clearly without the bundled ${name}`, async (t) => {
+    const root = await fixtureRoot(t);
+    await fs.rm(path.join(root, 'cli', 'internal', 'bundle', name));
+    await assert.rejects(stage({ root, build: fakeBuild }),
+      new RegExp(`cli/internal/bundle/${name.replace('.', '\\.')} is missing. Run \\./gradlew test installDist`));
+  });
+}
 
 test('stage rejects a stale embedded package.json', async (t) => {
   const root = await fixtureRoot(t);
-  await write(path.join(root, 'build', 'cli', 'package.json'), JSON.stringify({ ...source, version: '0.1.0' }));
+  await write(path.join(root, 'cli', 'internal', 'bundle', 'package.json'), JSON.stringify({ ...source, version: '0.1.0' }));
   await assert.rejects(stage({ root, build: fakeBuild }), /is stale/);
+});
+
+test('stage builds the checkout cli module directly for every target', async (t) => {
+  const root = await fixtureRoot(t);
+  const builds = [];
+  await stage({ root, build: async (options) => { builds.push(options); await fakeBuild(options); } });
+  assert.deepEqual(builds.map((b) => b.cli), TARGETS.map(() => path.join(root, 'cli')));
+  assert.deepEqual(builds.map((b) => b.target), TARGETS);
+  assert.ok(!(await fs.readdir(path.join(root, 'build'))).includes('cli'), 'nothing is staged in build/cli');
 });
 
 test('stage writes binaries, checksums and repeatable tarballs', async (t) => {
@@ -344,12 +360,15 @@ for (const mode of ['execve', 'spawn']) {
   });
 }
 
-test('real go cross-compiles every target with the embedded tag', { skip: spawnSync('go', ['version']).status !== 0 && 'go unavailable' }, async (t) => {
+// A module shaped like cli/: the embedded tag must reach internal packages,
+// which embed files beside their sources.
+test('real go cross-compiles every target with the embedded tag', { skip: !hasGo && 'go unavailable' }, async (t) => {
   const cli = await tempDir(t);
   await write(path.join(cli, 'go.mod'), 'module example.com/fixture\n\ngo 1.22\n');
-  await write(path.join(cli, 'main.go'), 'package main\n\nimport ("fmt"; "os"; "runtime")\n\nfunc main() { fmt.Println(mode, runtime.GOOS, runtime.GOARCH, len(os.Args)-1) }\n');
-  await write(path.join(cli, 'embedded.go'), '//go:build embedded\n\npackage main\n\nconst mode = "embedded"\n');
-  await write(path.join(cli, 'plain.go'), '//go:build !embedded\n\npackage main\n\nconst mode = "plain"\n');
+  await write(path.join(cli, 'main.go'), 'package main\n\nimport ("fmt"; "os"; "runtime"; "example.com/fixture/internal/bundle")\n\nfunc main() { fmt.Println(string(bundle.Data), runtime.GOOS, runtime.GOARCH, len(os.Args)-1) }\n');
+  await write(path.join(cli, 'internal', 'bundle', 'embedded.go'), '//go:build embedded\n\npackage bundle\n\nimport _ "embed"\n\n//go:embed data.txt\nvar Data []byte\n');
+  await write(path.join(cli, 'internal', 'bundle', 'fallback.go'), '//go:build !embedded\n\npackage bundle\n\nvar Data = []byte("plain")\n');
+  await write(path.join(cli, 'internal', 'bundle', 'data.txt'), 'embedded');
   const out = await tempDir(t);
   for (const target of TARGETS) {
     const output = path.join(out, targetKey(target));
@@ -367,4 +386,29 @@ test('real go cross-compiles every target with the embedded tag', { skip: spawnS
   const again = path.join(out, 'again');
   await goBuild({ cli, target: TARGETS[2], output: again });
   assert.deepEqual(await fs.readFile(again), await fs.readFile(path.join(out, targetKey(TARGETS[2]))));
+});
+
+// The real module, without ignored files and with stand-in components, builds for every target.
+test('the repository cli module cross-compiles with a bundle', { skip: !hasGo && 'go unavailable' }, async (t) => {
+  const cli = path.join(await tempDir(t), 'cli');
+  const tracked = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', 'cli'], { cwd: repo, encoding: 'utf8' });
+  assert.equal(tracked.status, 0, tracked.stderr);
+  for (const file of tracked.stdout.split('\0').filter(Boolean)) {
+    await write(path.join(cli, path.relative('cli', file)), await fs.readFile(path.join(repo, file)));
+  }
+  const pins = await fs.readFile(path.join(repo, 'package.json'));
+  const bundle = path.join(cli, 'internal', 'bundle');
+  await write(path.join(bundle, 'package.json'), pins);
+  await write(path.join(bundle, 'agent-minecraft-mod.jar'), 'mod');
+  await write(path.join(bundle, 'preview.jar'), 'preview');
+  const out = await tempDir(t);
+  for (const target of TARGETS) {
+    const output = path.join(out, targetKey(target));
+    await goBuild({ cli, target, output });
+    if (targetKey(target) === hostKey) {
+      const home = await tempDir(t);
+      const { stdout } = await run(output, ['--version'], { env: { ...process.env, AGENT_MINECRAFT_HOME: home } });
+      assert.equal(JSON.parse(stdout).version, JSON.parse(pins).version);
+    }
+  }
 });

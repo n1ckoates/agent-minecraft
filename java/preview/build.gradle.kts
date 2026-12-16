@@ -1,8 +1,9 @@
+// The offline renderer behind `agent-minecraft preview`.
 plugins { java }
 group = "com.nickoates.agentminecraft.preview"
 version = rootProject.version
 repositories { mavenCentral() }
-java.toolchain.languageVersion.set(rootProject.extensions.getByType<JavaPluginExtension>().toolchain.languageVersion)
+java.toolchain.languageVersion = JavaLanguageVersion.of(rootProject.extra["jdk"] as Int)
 val game = rootProject.extra["previewGame"] as FileCollection
 
 dependencies {
@@ -55,6 +56,8 @@ tasks.register<JavaExec>("smokeTest") {
     dependsOn(":installDist")
     classpath = smoke.runtimeClasspath
     mainClass.set("com.nickoates.agentminecraft.preview.SmokeTest")
+    // Drive the binary installDist just built, as a user would.
+    systemProperty("agentminecraft.cli", rootProject.layout.buildDirectory.file("install/agent-minecraft/bin/agent-minecraft").get().asFile)
     systemProperty("java.awt.headless", "true")
     systemProperty("log4j2.configurationFile", "classpath:agent-minecraft-preview-logging.xml")
 }

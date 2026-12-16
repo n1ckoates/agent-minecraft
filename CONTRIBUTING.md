@@ -9,6 +9,12 @@ Use Go 1.24+ and the JDK pinned in [package.json](package.json). Test and rebuil
 
 Relaunch clients after rebuilding. Test changed commands outside the checkout to catch relative path bugs.
 
+## Layout
+
+- `cli/` is the Go CLI. Build and test it directly with `go`.
+- `java/mod/` is the Fabric mod and `java/preview/` the offline renderer. Each is an ordinary Gradle project, `:mod` and `:preview`.
+- The root Gradle build resolves Minecraft for both Java projects, then writes `package.json` and their JARs to `cli/internal/bundle/`. These generated files are ignored. Building `cli/` with `-tags embedded` includes them. `installDist` puts that binary in `build/install/agent-minecraft/bin/`, and `./agent-minecraft` runs it.
+
 ## Integration tests
 
 `cli/integration` runs the installed CLI from temporary directories against a small fixture pack drawn in code. It checks offline previews of textures, blocks, items, models, worlds, view batches, `inspect`, `slice` and errors. Assertions cover JSON output, exit codes, stderr, output paths and pixels. Renders are compared with goldens in `cli/integration/testdata/golden`. The suite needs Java and the pinned Minecraft client, but no GPU, game client or server. Without `AGENT_MINECRAFT_BIN` the tests skip, so `go test ./...` stays offline. CI runs them after `installDist`.
@@ -54,4 +60,4 @@ Smoke tests need a desktop with FFmpeg, Vulkan and OpenGL. Start a disposable of
 ./gradlew :preview:smokeTest
 ```
 
-Review the report, log and captures in `build/smoke/<session>/`. Inspect `preview/build/smoke/contact-sheet.png` before changing tolerances and verify previews with a real pack outside the checkout.
+Review the report, log and captures in `build/smoke/<session>/`. Inspect `java/preview/build/smoke/contact-sheet.png` before changing tolerances and verify previews with a real pack outside the checkout.
