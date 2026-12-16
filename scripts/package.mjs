@@ -10,7 +10,7 @@
 //   build/release/npm/agent-minecraft.tgz
 //   build/release/npm/agent-minecraft-{darwin-arm64,darwin-x64,linux-x64}.tgz
 //
-// The root package carries the Node launcher, README, skills and docs, and
+// The root package carries the Node launcher, README and skills, and
 // depends on the platform packages at exactly its own version. Each platform
 // package holds only its executable. Every manifest repeats the `minecraft`
 // pins from the source package.json. No package has
@@ -70,7 +70,7 @@ export function rootManifest(source) {
     version: source.version,
     ...pick(source, ROOT_FIELDS),
     bin: { [NAME]: `bin/${NAME}.cjs` },
-    files: ['bin/', 'skills/', 'docs/'],
+    files: ['bin/', 'skills/'],
     optionalDependencies: Object.fromEntries(TARGETS.map((t) => [platformName(t), source.version])),
   };
 }
@@ -176,7 +176,7 @@ export async function stage({
   if (embedded.version !== source.version || JSON.stringify(embedded.minecraft) !== JSON.stringify(source.minecraft)) {
     throw new Error(`${path.join(cli, 'package.json')} is stale: its version or minecraft pins differ from package.json. Run ./gradlew test installDist again.`);
   }
-  for (const required of ['README.md', 'skills', 'docs', `bin/${NAME}.cjs`]) {
+  for (const required of ['README.md', 'skills', `bin/${NAME}.cjs`]) {
     if (!(await exists(path.join(root, required)))) throw new Error(`${path.join(root, required)} is missing`);
   }
 
@@ -206,7 +206,6 @@ export async function stage({
   await copyFile(path.join(root, 'README.md'), path.join(rootStage, 'README.md'), 0o644);
   await copyFile(path.join(root, 'bin', `${NAME}.cjs`), path.join(rootStage, 'bin', `${NAME}.cjs`), 0o755);
   await copyTree(path.join(root, 'skills'), path.join(rootStage, 'skills'));
-  await copyTree(path.join(root, 'docs'), path.join(rootStage, 'docs'));
   if (license) await copyFile(path.join(root, license), path.join(rootStage, license), 0o644);
 
   // Platform packages.

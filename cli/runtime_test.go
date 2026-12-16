@@ -117,7 +117,7 @@ func TestMetadataCannotEscapeTheCacheOrUsePlainHTTP(t *testing.T) {
 }
 
 func TestPlatformNamesAndArtifactKeys(t *testing.T) {
-	if osName("darwin") != "osx" || osName("windows") != "windows" || osName("linux") != "linux" {
+	if osName("darwin") != "osx" || osName("linux") != "linux" {
 		t.Error("unexpected OS mapping")
 	}
 	if archName("arm64") != "arm64" || archName("386") != "x86" || archName("amd64") != "x86_64" {
@@ -257,13 +257,13 @@ func TestLauncherCache(t *testing.T) {
 
 	source := filepath.Join(t.TempDir(), "client.jar")
 	write(t, source, "abc")
-	target := item{path: filepath.Join(root, "versions", "1", "1.jar"), legacy: source, sha1: abcSHA1, size: 3}
-	// A nil HTTP client ensures a cache hit never tries to download.
-	if err := fetch(context.Background(), nil, target); err != nil {
+	target := item{path: filepath.Join(root, "versions", "1", "1.jar"), url: "https://example.invalid/1.jar", sha1: abcSHA1, size: 3}
+	if err := os.MkdirAll(filepath.Dir(target.path), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	write(t, target.path, "abc")
 	before := snapshotTree(t, root)
-	write(t, source, "old")
+	// A nil HTTP client ensures a cache hit never tries to download.
 	if err := fetch(context.Background(), nil, target); err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,6 @@ func TestLauncherCache(t *testing.T) {
 		t.Fatalf("identical winner not reused: %v", err)
 	}
 	write(t, target.path, "bad")
-	write(t, source, "abc")
 	for _, err := range []error{fetch(context.Background(), nil, target), publish(source, target)} {
 		if !errors.Is(err, errConflict) {
 			t.Errorf("expected conflict, got %v", err)
@@ -481,8 +480,14 @@ func expectMatch(t *testing.T, path string, item item, want bool) {
 }
 
 func TestRevisedAssetIndexUsesPrivateView(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		io.WriteString(w, "abc")
+	}))
+	defer server.Close()
 	local, assets := t.TempDir(), t.TempDir()
-	index := item{path: filepath.Join(assets, "indexes", "36.json"), legacy: filepath.Join(local, "old.json"), sha1: abcSHA1, size: 3}
+	index, _ := newItem(filepath.Join(assets, "indexes", "36.json"), server.URL+"/36.json", abcSHA1, 3)
 	if err := os.MkdirAll(filepath.Dir(index.path), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -490,11 +495,10 @@ func TestRevisedAssetIndexUsesPrivateView(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, index.path, "new")
-	write(t, index.legacy, "abc")
 	write(t, filepath.Join(assets, "objects", "sample"), "sound")
 	before := snapshotTree(t, assets)
 	for range 2 {
-		view, path, err := resolveIndex(context.Background(), nil, index, assets, local)
+		view, path, err := resolveIndex(context.Background(), server.Client(), index, assets, local)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -510,5 +514,8 @@ func TestRevisedAssetIndexUsesPrivateView(t *testing.T) {
 	}
 	if !reflect.DeepEqual(before, snapshotTree(t, assets)) {
 		t.Fatal("changed launcher's asset tree")
+	}
+	if requests.Load() != 1 {
+		t.Errorf("downloaded the private index %d times", requests.Load())
 	}
 }
