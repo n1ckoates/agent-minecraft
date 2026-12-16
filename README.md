@@ -5,9 +5,9 @@ A command-line tool that lets coding agents control real Minecraft clients and r
 ![agent-minecraft walks up to a cherry sapling, uses bone meal to grow it, steps back and saves a screenshot of the tree.](.github/assets/demo.gif)
 
 - **[Live sessions](#first-session)** — Move a player, inspect the world, take screenshots and record video in Minecraft: Java Edition.
-- **[Multiplayer](docs/live.md#multiple-players)** — Control multiple players on a local server and compare what each one sees.
-- **[Build and asset previews](docs/preview.md)** — Render worlds, structures, blocks, items and textures as PNGs without launching the game.
-- **[Resource packs](docs/preview.md#pack-checks-and-effects)** — Find missing assets and test post-processing shaders with Minecraft’s own code.
+- **[Multiplayer](#multiplayer)** — Control multiple players on a local server and compare what each one sees.
+- **[Build and asset previews](#build-and-asset-previews)** — Render worlds, structures, blocks, items and textures as PNGs without launching the game.
+- **[Resource packs](#resource-packs)** — Find missing assets and test post-processing shaders with Minecraft’s own code.
 
 ## Installation
 
@@ -15,21 +15,43 @@ A command-line tool that lets coding agents control real Minecraft clients and r
 npm install -g agent-minecraft
 ```
 
-Requires Java 25 and a licensed copy of Minecraft: Java Edition. Supports Minecraft 26.4 on macOS (Apple Silicon or Intel) and Linux x64. See [setup](docs/setup.md) for standalone binaries and other installation options.
+On first use, it downloads Minecraft into `~/.minecraft` if it isn't already there. On macOS, it uses `~/Library/Application Support/minecraft` instead.
 
 ## Quick start
 
-Render the cherry sapling from the demo without starting a client or server.
+With Java 25 on macOS or Linux x64, render the cherry sapling from the demo without starting a client or server.
 
 ```sh
 agent-minecraft preview block cherry_sapling sapling.png
 ```
 
-Open `sapling.png` to see the result. The first run downloads any missing Minecraft files.
+Open `sapling.png` to see the result.
 
-### First session
+<details>
+<summary>Versions and file locations</summary>
 
-Start a trusted offline-mode development server bound to `127.0.0.1:25565`. The client automatically accepts server resource packs.
+This release targets Minecraft: Java Edition 26.4. Run `agent-minecraft --version` to check your installed version.
+
+- Set `MINECRAFT_HOME` to an absolute path to use a different Minecraft directory.
+- Set `AGENT_MINECRAFT_HOME` to change where the CLI stores session files and logs. The default is `~/.agent-minecraft`.
+
+</details>
+
+## For coding agents
+
+Install the [agent skill](skills/agent-minecraft/SKILL.md) in your project.
+
+```sh
+npx skills add n1ckoates/agent-minecraft
+```
+
+Start a new agent session and try this prompt.
+
+> Join my local test server as two players. Have them face each other, then take a screenshot from each player’s perspective.
+
+## First session
+
+Start a trusted offline-mode server bound to `127.0.0.1:25565`. The CLI only connects to local servers. No server plugin is required.
 
 Walk forward for 20 ticks (about a second), inspect the player’s surroundings and capture the view.
 
@@ -42,26 +64,210 @@ agent-minecraft screenshot world.png
 agent-minecraft close
 ```
 
-`snapshot` returns JSON with the player’s position, inventory and nearby entities. Open `world.png` to see the same scene from the player’s perspective.
+`snapshot` returns JSON with the player’s position, inventory and nearby entities. Open `world.png` to see the player’s view.
 
-The client runs in a hidden window by default. Use `launch --headed` to watch. Live sessions and GPU effects require a graphical desktop. [Video recording](docs/live.md#recording) also requires FFmpeg.
+Live sessions require a graphical desktop. The window is hidden by default. Use `agent-minecraft launch --headed` to watch.
 
-## For coding agents
+<details>
+<summary>Live commands</summary>
 
-Install the [agent skill](skills/agent-minecraft/SKILL.md) in your project.
+Run `agent-minecraft [--session NAME] COMMAND`. Use `launch --foreground` in a persistent terminal if your agent closes background processes. Send commands from a second terminal.
+
+| Command | Behavior |
+| --- | --- |
+| `preview --help` | Show [build and asset preview commands](#build-and-asset-previews). |
+| `install` | Download missing Minecraft files ahead of time. |
+| `launch [--foreground] [--headed] [--player NAME]` | Start a muted client. Use `--headed` to show the window. |
+| `sessions` | List running clients and their logs. |
+| `connect localhost[:PORT]` | Join from the title screen and wait for player control. Default port 25565. |
+| `disconnect`, `reconnect` | Return to the title screen, or rejoin the last address in this client. Disconnect first to switch servers. |
+| `snapshot` | Read the current client state, including GUI, world, player, hotbar, equipment, nearby entities, effects, title, action bar and chat. |
+| `events [--since CURSOR]`, `events clear` | Read recent events or clear their history. |
+| `block X Y Z` | Read the client block state at integer coordinates. Unloaded positions have a status and no block ID. |
+| `wait menu`, `wait ready` | Wait for the title screen or active play without a blocking overlay. |
+| `wait item ID`, `wait effect ID` | Match a hotbar item or model ID, or a post effect in the last frame. |
+| `wait world ID`, `wait screen CLASS` | Match the dimension ID or a screen's simple class name. |
+| `wait chat TEXT` | Find a case-sensitive substring in the last 20 messages. Old lines can match. Append `--new` or `--since CURSOR` for a fresh event. |
+| `wait sound ID` | Match a sound request by exact ID. Supports the same freshness options. |
+| `wait pack` | Wait for at least one server pack and all current server packs active with no loading overlay. |
+| `wait entity TYPE` | Wait for a tracked entity other than the local player, e.g. `minecraft:mannequin`. Entity and effect waits accept `--gone`. |
+| `wait block X Y Z ID` | Match a loaded block's exact ID. |
+| `wait position X Y Z [--radius N]` | Wait until the player's feet are within N blocks (default 0.5). |
+| `wait ticks N` | Wait 1–400 client ticks. State waits check each client tick for up to 60 seconds and return the matching snapshot. |
+| `command 'example start'` | Send a server command. A leading slash is optional. Normal permission checks apply. |
+| `look YAW PITCH` | Set absolute angles in degrees. Yaw 0 faces south, 180 north, positive pitch looks down. |
+| `look-at X Y Z`, `look-at entity ID` | Aim at an exact point or the centre of an entity by network ID or UUID. For a block centre, add 0.5 to each coordinate. |
+| `slot N` | Select hotbar slot 1–9. Empty slots are omitted from snapshots. |
+| `batch [--bail] "step" ...` | Execute a sequence in the game. Accepts JSON on stdin when steps are omitted. |
+| `keydown KEY`, `keyup KEY` | Hold or release a binding such as forward, back, jump, sprint, sneak, tab, use or attack. Use `keyup all` to release all held controls. |
+| `move DIRECTION N` | Hold forward, back, left, right or jump for 1–400 ticks. Momentum can carry the player farther. |
+| `use`, `attack` | Invoke one normal right- or left-click action. Confirm outcomes through state or pixels. |
+| `press KEY`, `type TEXT` | Tap a binding or physical key such as `inventory`, `perspective`, `Escape` or `ctrl+a`. Type into a focused field. |
+| `mouse move X Y`, `mouse click\|down\|up BUTTON [X Y]`, `mouse scroll AMOUNT` | Drive an in-game GUI. Use left, middle or right. Positive scroll goes up. Coordinates use GUI units by default, add `--px` for screenshot pixels. |
+| `screenshot PATH.png` | Capture the real game framebuffer with HUD and post effects. |
+| `record start FILE [--fps N] [--contact-sheet]` | Begin background video capture to an MP4 or WebM. |
+| `record stop` | Finalize the current session's video and optional PNG summary. |
+| `close` | Quit the session and wait for the client process to exit. |
+
+</details>
+
+<details>
+<summary>Wait for events and time actions</summary>
+
+Wait for another player to appear, then capture a jump in midair.
 
 ```sh
-npx skills add n1ckoates/agent-minecraft
+agent-minecraft wait entity minecraft:player
+agent-minecraft batch --bail "keydown forward" "wait ticks 4" "keydown jump" "wait ticks 3" "screenshot jump.png"
 ```
 
-Start a new agent session and try asking it to compare two views.
+A batch runs commands in order and returns a JSON array. Instant actions can share a tick. Use `wait ticks` to give the client time to update. The batch releases any keys it pressed when it finishes.
 
-> Join my local test server as two players. Have them face each other, then take a screenshot from each player’s perspective.
+To find changes between snapshots, save the event cursor before the action.
 
-## Documentation
+```sh
+cursor=$(agent-minecraft snapshot | jq -r .cursor)
+agent-minecraft use
+agent-minecraft events --since "$cursor"
+```
 
-[Setup](docs/setup.md) · [Live commands](docs/live.md#commands) · [Build and asset previews](docs/preview.md) · [Contributing](CONTRIBUTING.md)
+The client keeps the last 2,048 events. Check `dropped` for gaps. For entities, `visible` checks line of sight and invisibility, while `inFrustum` checks camera framing. Use a screenshot to confirm what actually appeared.
+
+</details>
+
+<details>
+<summary>Record a video</summary>
+
+With FFmpeg installed and a player connected, record a silent video and a contact sheet of key frames.
+
+```sh
+agent-minecraft record start demo.mp4 --fps 30 --contact-sheet
+agent-minecraft move forward 20
+agent-minecraft look 90 0
+agent-minecraft record stop
+```
+
+Stop recording before closing the client. Use FFmpeg with libx264 for MP4 or libvpx for WebM. Set `AGENT_MINECRAFT_FFMPEG` to the binary’s absolute path before launch if it isn’t on PATH.
+
+</details>
+
+## Multiplayer
+
+Give each player a unique session and player name. Both clients can join the same local server, with independent controls, inventories and camera views.
+
+<details>
+<summary>Compare two players’ perspectives</summary>
+
+This example uses `jq` to find each player’s entity ID. Start with a local server where the two players spawn within sight of each other.
+
+```sh
+agent-minecraft --session scout launch --player Scout
+agent-minecraft --session guide launch --player Guide
+agent-minecraft --session scout connect 127.0.0.1:25565
+agent-minecraft --session guide connect 127.0.0.1:25565
+
+guide=$(agent-minecraft --session scout wait entity minecraft:player |
+  jq -r '.nearbyEntities[] | select(.profile.name == "Guide") | .id')
+scout=$(agent-minecraft --session guide wait entity minecraft:player |
+  jq -r '.nearbyEntities[] | select(.profile.name == "Scout") | .id')
+agent-minecraft --session scout look-at entity "$guide"
+agent-minecraft --session guide look-at entity "$scout"
+
+agent-minecraft --session scout wait ticks 5
+agent-minecraft --session guide wait ticks 5
+agent-minecraft --session scout screenshot scout.png
+agent-minecraft --session guide screenshot guide.png
+agent-minecraft --session scout close
+agent-minecraft --session guide close
+```
+
+</details>
+
+## Build and asset previews
+
+Render a saved world, structure or asset without launching Minecraft.
+
+```sh
+agent-minecraft preview world cottage.nbt roof.png 10 6 11 135 23 --time day
+agent-minecraft preview item apple apple.png --view gui
+agent-minecraft preview texture block/diamond_ore ore.png --scale 16
+```
+
+Each render writes a PNG and prints its path and dimensions as JSON. Lighting and item poses are approximate. Use a [live session](#first-session) to verify the final appearance.
+
+<details>
+<summary>Camera positions and supported formats</summary>
+
+The five numbers after the output path are the camera’s X, Y, Z, yaw and pitch. Yaw 0 faces south and 180 faces north. Positive pitch looks down. Use `--feet` to place the camera 1.62 blocks above the coordinates.
+
+| Source | Coordinates |
+|---|---|
+| World folder, dimension folder, region folder or individual `r.X.Z.mca` | Absolute world coordinates. World roots select the overworld. Reads modern Java Anvil sections and palettes read-only. |
+| Vanilla structure `.nbt` or Sponge `.schem` v2/v3 | Local coordinates from (0,0,0). Uses the first structure palette and ignores schematic paste offsets. |
+| Tab-separated text | One block per line with integer X, Y, Z, block state and optional light 0–15. No header. Blank lines and lines starting with # are skipped. |
+
+Work from a stopped save or a copy. Saved worlds and structure NBT can include block and item displays, paintings and item frames. Schematics and TSV files supply blocks only. Living entities, weather and particles are omitted.
+
+Use `--size 960x540` to set the image dimensions, `--time day` for daylight and `--distance` to include more distant blocks. Run `agent-minecraft preview --help` for all options.
+
+</details>
+
+<details>
+<summary>Render multiple views of a build</summary>
+
+```sh
+mkdir -p build
+cat >build/views.json <<'EOF'
+[
+  {"name":"door","position":[10.5,64,10.5],"yaw":180,"pitch":-5},
+  {"name":"inside","position":[10.5,64,10.5],"yaw":0,"pitch":8,"fullbright":true},
+  {"name":"roof","position":[8,76,14],"yaw":145,"pitch":25,"feet":false,"time":"day"}
+]
+EOF
+agent-minecraft preview world ./world --views build/views.json --out build/views --feet --contact-sheet
+```
+
+Provide up to 256 named views. Each camera produces a PNG, and `--contact-sheet` combines them in a labelled image. Check `failed` in the JSON output for any views that didn’t render.
+
+</details>
+
+<details>
+<summary>Inspect a save and draw a floor plan</summary>
+
+```sh
+agent-minecraft preview inspect ./world 10 65 -3
+agent-minecraft preview slice ./world --y 65 --center 10,-3 --radius 24 --out build/plan.png
+```
+
+`inspect` reads the saved block state, light, biome and block entity data. `slice` draws a top-down view with north at the top. Hatching marks missing data.
+
+</details>
+
+## Resource packs
+
+Check a pack for missing models, textures and sounds, then preview an item with the pack applied. Use a directory or ZIP with `pack.mcmeta` at its root.
+
+```sh
+agent-minecraft preview check --pack ./pack
+agent-minecraft preview item apple apple.png --pack ./pack --view firstperson
+```
+
+<details>
+<summary>Test post-processing shaders</summary>
+
+Pack checks compile post-processing shaders using Minecraft’s own code. GPU effects require a graphical desktop and Vulkan or OpenGL.
+
+Replace `demo:flash` with an effect from your pack. Compare several ticks in one contact sheet or render a world with depth information.
+
+```sh
+agent-minecraft preview effect demo:flash before.png flash.png --pack ./pack --ticks 0,2,5,10
+agent-minecraft preview world ./world view.png 0 64 10 180 0 --feet --pack ./pack --effects demo:flash
+```
+
+Use `--backend opengl` to switch from Vulkan to OpenGL. A PNG supplies a single depth value. Use `world` or `block` for per-pixel depth.
+
+</details>
 
 ## License
 
-[MIT](LICENSE) covers the tool. Minecraft and its dependencies remain subject to their own terms and are downloaded separately.
+[MIT](LICENSE)

@@ -70,4 +70,4 @@ Always run `record stop` if you started recording, even when a batch fails. Run 
 
 The installer shares verified Minecraft files with the official launcher. For experiments or conflicts, set `MINECRAFT_HOME` to an absolute scratch directory. Leave personal launcher files alone.
 
-If the target release differs, check the consuming project’s requirements before updating the tool. Follow the tool’s README for release upgrades and manual smoke checks.
+If the target release differs, check the consuming project’s requirements before updating the tool. See [Minecraft upgrades](https://github.com/n1ckoates/agent-minecraft/blob/main/AGENTS.md#minecraft-upgrades) for release updates and manual smoke checks.
