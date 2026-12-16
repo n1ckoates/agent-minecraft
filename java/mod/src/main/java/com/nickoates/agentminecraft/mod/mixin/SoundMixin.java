@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(SoundEngine.class)
 abstract class SoundMixin {
+    @SuppressWarnings("UnusedMethod") // Mixin calls this handler.
     @Inject(method = "play", at = @At("RETURN"))
     private void agentSound(
             SoundInstance sound, CallbackInfoReturnable<SoundEngine.PlayResult> result) {

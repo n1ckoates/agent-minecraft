@@ -24,6 +24,7 @@ abstract class MinecraftMixin {
 
     // 26.4 creates its SDL window hidden. Leave the event pump, framebuffer resize
     // and initial render in showWindow intact even for an invisible session.
+    @SuppressWarnings("UnusedMethod") // Mixin calls this handler.
     @Redirect(
             method = "showWindow",
             at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/platform/Window;show()V"))
@@ -31,11 +32,15 @@ abstract class MinecraftMixin {
         if (!Boolean.getBoolean("agent.hidden")) window.show();
     }
 
+    // Mixin calls this handler, which must accept every target argument and the callback.
+    @SuppressWarnings({"UnusedMethod", "UnusedVariable"})
     @Inject(method = "tick", at = @At("HEAD"))
     private void agentMinecraftTick(CallbackInfo ci) {
         Bridge.tick((Minecraft) (Object) this, this::startUseItem, this::startAttack);
     }
 
+    // Mixin calls this handler, which must accept every target argument and the callback.
+    @SuppressWarnings({"UnusedMethod", "UnusedVariable"})
     @Inject(
             method = "renderFrame",
             at =

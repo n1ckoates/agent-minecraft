@@ -41,6 +41,8 @@ class InputsTest {
                     v3 ? "Data" : "BlockData", new byte[] {0, 0, 0, 0, 0, 0, (byte) 129, 1, 0});
             var root = schematic;
             if (v3) {
+                // Version 3 reads Data from Blocks, never a stray top-level BlockData.
+                schematic.putByteArray("BlockData", new byte[8]);
                 schematic.put("Blocks", blocks);
                 root = new CompoundTag();
                 root.put("Schematic", schematic);
@@ -49,6 +51,8 @@ class InputsTest {
             NbtIo.writeCompressed(root, file);
             Blocks.read(file, dir.resolve("out"), VIEW);
             assertEquals("0\t1\t1\tminecraft:stone\t0\n", Files.readString(dir.resolve("out")));
+            var coverage = Blocks.scan(file, 0, 0, 0, 1, 1, 1, (x, y, z, state, light) -> {});
+            assertEquals(List.of(2, 2, 2), coverage.size());
         }
     }
 

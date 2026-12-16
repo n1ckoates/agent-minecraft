@@ -141,9 +141,18 @@ public final class Bridge {
                 for (String name : Actions.heldKeys())
                     if (!inherited.contains(name)) Actions.release(name);
             }
-            CompletableFuture.allOf(results.toArray(CompletableFuture[]::new))
-                    .whenComplete((unused, err) -> request.response().complete(reply(err)));
+            respond();
             return true;
+        }
+
+        // Every outcome, including a failure to build the reply, completes the response, so the
+        // final stage has nothing left to report.
+        @SuppressWarnings("FutureReturnValueIgnored")
+        private void respond() {
+            CompletableFuture.allOf(results.toArray(CompletableFuture[]::new))
+                    .handle((_, err) -> reply(err))
+                    .exceptionally(ControlSocket::error)
+                    .thenAccept(request.response()::complete);
         }
 
         private JsonObject reply(Throwable err) {

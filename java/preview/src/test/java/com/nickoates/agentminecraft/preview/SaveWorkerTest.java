@@ -157,6 +157,29 @@ class SaveWorkerTest {
     }
 
     @Test
+    void chunkKeysKeepBothSignedCoordinates() {
+        for (int[] c : new int[][] {{-1, -2}, {3, -4}, {-5, 6}, {Integer.MIN_VALUE, -1}}) {
+            long key = Blocks.chunkKey(c[0], c[1]);
+            assertEquals(c[0], (int) (key >> 32));
+            assertEquals(c[1], (int) key);
+        }
+    }
+
+    @Test
+    void customChunkCompressionIsRejected() throws Exception {
+        Path file = dir.resolve("r.0.0.mca");
+        try (var region = new RandomAccessFile(file.toFile(), "rw")) {
+            region.setLength(12288);
+            region.writeInt(2 << 8 | 1);
+            region.seek(8192);
+            region.writeInt(1);
+            region.writeByte(127);
+        }
+        var error = assertThrows(IOException.class, () -> Blocks.chunk(file, 0, 0));
+        assertEquals("Unknown chunk compression 127", error.getMessage());
+    }
+
+    @Test
     void scanReportsStoredChunksExtentAndExportSize() throws Exception {
         Path world = world(), tsv = dir.resolve("scan.tsv");
         var result =

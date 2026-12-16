@@ -44,6 +44,8 @@ val blockDefaults =
         dependsOn(tasks.classes)
         classpath = sourceSets.main.get().output + game
         mainClass.set("com.nickoates.agentminecraft.preview.BlockDefaults")
+        // Registry extraction needs no native memory access. Keep JOML off sun.misc.Unsafe.
+        systemProperty("joml.nounsafe", "true")
         systemProperty("log4j2.configurationFile", "classpath:agent-minecraft-preview-logging.xml")
         args(defaultsFile.get().asFile.absolutePath)
         inputs.file(rootProject.file("package.json"))

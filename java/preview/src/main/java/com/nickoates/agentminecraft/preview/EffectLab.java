@@ -4,9 +4,12 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
 import com.mojang.blaze3d.pipeline.PipelineCache;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.resource.CrossFrameResourcePool;
+import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.commands.RenderPass;
@@ -73,6 +76,9 @@ public final class EffectLab {
         return Files.isDirectory(path) ? path : FileSystems.newFileSystem(path).getPath("/");
     }
 
+    // The Go CLI reads this stack trace from worker.log as the failure report. Logging may not be
+    // configured, or may itself be what failed, and the process halts right after.
+    @SuppressWarnings("CatchAndPrintStackTrace")
     public static void main(String[] args) {
         int code = 1;
         try {
@@ -91,6 +97,7 @@ public final class EffectLab {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         boolean check = args[3].equals("check");
+        List<String> requested = check ? List.of() : entries(args[3]);
         // Before anything that needs a pack or GPU, so the Go check has it even if they fail.
         if (check) soundEvents(Path.of(SOUND_EVENTS));
         List<net.minecraft.server.packs.PackResources> packs = new ArrayList<>();
@@ -117,7 +124,7 @@ public final class EffectLab {
                                             + id.getPath()
                                                     .substring(12, id.getPath().length() - 5));
                     });
-        } else ids.addAll(List.of(args[3].split(",")));
+        } else ids.addAll(requested);
         RenderSystem.initRenderThread();
         RenderSystem.initBackendSystem();
         GpuBackend backend = args[0].equals("vulkan") ? new VulkanBackend() : new GlBackend();
@@ -127,8 +134,9 @@ public final class EffectLab {
         var device =
                 backend.createDevice(
                         "effect lab", 1, new GpuDebugOptions(2, true, false, false, true, true));
-        // The surface is never presented. Creating it is what makes the OpenGL context current.
-        var surface = device.createSurface(window, () -> false, false);
+        // The surface is never presented. Creating it is what makes the OpenGL context current. It
+        // stays open until the process halts.
+        device.createSurface(window, () -> false, false);
         RenderSystem.initRenderer(device);
         System.out.println("device: " + device.getDeviceInfo());
 
@@ -164,7 +172,7 @@ public final class EffectLab {
             }
         }
         if (failures > 0) return;
-        if (!check) render(chains, args);
+        if (!check) render(chains, requested, args);
         Map<String, Object> info = new java.util.LinkedHashMap<>();
         info.put("backend", args[0]);
         info.put("effects", ids);
@@ -317,12 +325,22 @@ public final class EffectLab {
         });
     }
 
+    /**
+     * The entries of a comma-separated worker argument. As with {@link String#split(String)},
+     * trailing empty entries are ignored.
+     */
+    static List<String> entries(String value) {
+        return List.of(value.split(","));
+    }
+
     static void fail(String message) {
         failures++;
         System.out.println("FAILED " + message);
     }
 
-    static void render(Map<String, PostChain> chains, String[] args) throws Exception {
+    /** Applies the requested chains in order, repeats included, and writes each wanted tick. */
+    static void render(Map<String, PostChain> chains, List<String> requested, String[] args)
+            throws Exception {
         int w = Integer.parseInt(args[4]), h = Integer.parseInt(args[5]);
         int start = Integer.parseInt(args[7]), swap = Integer.parseInt(args[8]);
         Scene initial = Scene.load(Path.of("."), "input", w, h);
@@ -332,9 +350,9 @@ public final class EffectLab {
         GlobalSettingsUniform globals = new GlobalSettingsUniform();
         CrossFrameResourcePool pool = new CrossFrameResourcePool(3);
         List<PostChain> active = new ArrayList<>();
-        for (String name : args[3].split(",")) active.add(chains.get(name));
+        for (String name : requested) active.add(chains.get(name));
         int frame = 0;
-        for (String wanted : args[6].split(",")) {
+        for (String wanted : entries(args[6])) {
             int until = Integer.parseInt(wanted);
             // Preserve persistent shader state across time, sampling twice per game tick.
             for (; frame <= 2 * until; frame++) {
@@ -349,7 +367,7 @@ public final class EffectLab {
                         5,
                         new Vec3(0, 64, 0),
                         false);
-                for (PostChain chain : active) chain.process(main, pool);
+                for (PostChain chain : active) process(chain, main, pool);
                 pool.endFrame();
                 RenderSystem.getDevice().createCommandEncoder().submit();
             }
@@ -372,6 +390,20 @@ public final class EffectLab {
             }
             if (!done[0]) throw new IllegalStateException("No picture for " + file);
         }
+    }
+
+    /**
+     * Runs one chain over the main target in its own frame graph, as the deprecated {@code
+     * PostChain.process} does.
+     */
+    private static void process(
+            PostChain chain, RenderTarget main, GraphicsResourceAllocator allocator) {
+        FrameGraphBuilder frame = new FrameGraphBuilder();
+        PostChain.TargetBundle targets =
+                PostChain.TargetBundle.of(
+                        PostChain.MAIN_TARGET_ID, frame.importExternal("main", main));
+        chain.addToFrame(frame, main.width, main.height, targets);
+        frame.execute(allocator);
     }
 
     record Scene(GpuTexture color, GpuTexture depth, GpuTextureView depthView) {
