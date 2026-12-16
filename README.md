@@ -19,6 +19,8 @@ npm install -g agent-minecraft
 
 The CLI supports macOS and Linux. Install Java 25 for live clients, reading Minecraft saves and structures, pack validation and GPU effects.
 
+Before upgrading, close the default session with `agent-minecraft close` and each named session with `agent-minecraft --session NAME close`. Relaunch them after upgrading.
+
 ## Quick start
 
 Render the cherry sapling from the demo without starting a client or server:

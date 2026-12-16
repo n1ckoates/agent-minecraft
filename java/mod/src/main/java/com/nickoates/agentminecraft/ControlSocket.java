@@ -27,9 +27,8 @@ public final class ControlSocket {
         this.batchTimeout = batchTimeout;
     }
 
-    /** Advertises typed requests, then serves connections one at a time. */
+    /** Serves connections one at a time. */
     public void serve(Path socket) throws IOException {
-        advertise(socket.getParent());
         try (var server = ServerSocketChannel.open(StandardProtocolFamily.UNIX)) {
             server.bind(UnixDomainSocketAddress.of(socket));
             while (true) {
@@ -43,20 +42,6 @@ public final class ControlSocket {
                 }
             }
         }
-    }
-
-    /** The marker is in place before the socket exists, so the CLI never sees one without it. */
-    static void advertise(Path dir) throws IOException {
-        JsonObject marker = new JsonObject();
-        marker.addProperty("protocol", Protocol.VERSION);
-        marker.addProperty("pid", ProcessHandle.current().pid());
-        Path temp = Files.createTempFile(dir, "protocol-", ".tmp");
-        Files.writeString(temp, marker.toString());
-        Files.move(
-                temp,
-                dir.resolve(Protocol.MARKER),
-                StandardCopyOption.ATOMIC_MOVE,
-                StandardCopyOption.REPLACE_EXISTING);
     }
 
     String reply(String line) {

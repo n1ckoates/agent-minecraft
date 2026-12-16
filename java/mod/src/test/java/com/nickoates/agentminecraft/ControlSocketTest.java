@@ -57,7 +57,7 @@ class ControlSocketTest {
     }
 
     @Test
-    void servesTypedAndPositionalRequestsAfterAdvertising() throws Exception {
+    void servesTypedRequests() throws Exception {
         var queue = new ArrayBlockingQueue<Request>(1);
         game(queue);
         Path socket = dir.resolve("control.sock");
@@ -72,12 +72,6 @@ class ControlSocketTest {
                 });
         for (int i = 0; i < 100 && !Files.exists(socket); i++) Thread.sleep(20);
 
-        JsonObject marker =
-                JsonParser.parseString(Files.readString(dir.resolve(Protocol.MARKER)))
-                        .getAsJsonObject();
-        assertEquals(Protocol.VERSION, marker.get("protocol").getAsInt());
-        assertEquals(ProcessHandle.current().pid(), marker.get("pid").getAsLong());
-
         assertEquals(
                 "{\"command\":\"wait chat hello --new\"}",
                 send(
@@ -85,14 +79,18 @@ class ControlSocketTest {
                         "{\"v\":2,\"op\":\"wait\",\"condition\":\"chat\","
                                 + "\"value\":\"hello\",\"new\":true}"));
         assertEquals(
-                "{\"command\":\"wait chat hello --new\"}",
-                send(socket, "[\"wait\",\"chat\",\"hello\",\"--new\"]"));
-        assertEquals(
                 "{\"error\":\"java.lang.IllegalArgumentException: Expected 1 to 9\"}",
-                send(socket, "[\"slot\",\"10\"]"));
+                send(socket, "{\"v\":2,\"op\":\"slot\",\"slot\":\"10\"}"));
+        assertEquals(
+                "{\"error\":\"java.lang.IllegalArgumentException: Expected a typed request\"}",
+                send(socket, "[\"snapshot\"]"));
         assertTrue(send(socket, "not json").startsWith("{\"error\":"));
         // The connection still serves requests after failures.
-        assertEquals("{\"command\":\"snapshot\"}", send(socket, "[\"snapshot\"]"));
+        assertEquals("{\"command\":\"snapshot\"}", send(socket, "{\"v\":2,\"op\":\"snapshot\"}"));
+        // Typed clients never advertise a request format.
+        try (var files = Files.list(dir)) {
+            assertEquals(java.util.List.of(socket), files.toList());
+        }
     }
 
     @Test
@@ -101,7 +99,7 @@ class ControlSocketTest {
         var control = new ControlSocket(queue, Duration.ofMillis(50), Duration.ofMillis(100));
         assertEquals(
                 "{\"error\":\"java.util.concurrent.TimeoutException\"}",
-                control.reply("[\"wait\",\"ticks\",\"5\"]"));
+                control.reply("{\"v\":2,\"op\":\"wait\",\"condition\":\"ticks\",\"ticks\":\"5\"}"));
         assertTrue(queue.isEmpty());
     }
 

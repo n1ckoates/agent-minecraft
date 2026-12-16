@@ -4,19 +4,12 @@ import com.google.gson.*;
 import java.util.*;
 
 /**
- * Control requests from the CLI. The CLI checks its own syntax and sends typed requests. Earlier
- * CLIs send positional string arrays, which are converted to the same commands. Values are checked
- * against game rules here, and game state later on the game thread.
+ * Control requests from the CLI. The CLI checks its own syntax and sends typed requests. Values are
+ * checked against game rules here, and game state later on the game thread.
  */
 public final class Protocol {
     /** The typed request version. Requests carry it as {@code v}. */
     public static final int VERSION = 2;
-
-    /**
-     * Written next to the socket before it is bound, with the client's PID. Its absence tells the
-     * CLI that a running client only understands positional arrays.
-     */
-    public static final String MARKER = "protocol.json";
 
     private Protocol() {}
 
@@ -90,89 +83,18 @@ public final class Protocol {
     /** A batch step that failed validation. It fails when reached, like any other step. */
     public record Invalid(RuntimeException error) implements Command {}
 
-    /** Reads one request line, either typed or positional. */
+    /** Reads one typed request line. */
     public static Command parse(String line) {
-        JsonElement request = JsonParser.parseString(line);
-        if (request.isJsonArray()) return decode(legacy(request.getAsJsonArray()));
-        JsonObject o = request.getAsJsonObject();
+        JsonObject o = object(JsonParser.parseString(line));
         int version = o.has("v") ? o.get("v").getAsInt() : 0;
         if (version != VERSION)
             throw new IllegalArgumentException("Unsupported protocol version " + version);
         return decode(o);
     }
 
-    /** Converts the positional form sent by earlier CLIs to a typed request. */
-    static JsonObject legacy(JsonArray array) {
-        String[] a = new String[array.size()];
-        for (int i = 0; i < a.length; i++) a[i] = array.get(i).getAsString();
-        if (a.length == 0) throw new IllegalArgumentException("Empty request");
-        JsonObject o = new JsonObject();
-        o.addProperty("op", a[0]);
-        switch (a[0]) {
-            case "connect" -> o.addProperty("port", a[1]);
-            case "record" -> {
-                if (a[1].equals("start")) {
-                    o.addProperty("action", "start");
-                    o.addProperty("path", a[2]);
-                    o.addProperty("fps", a[3]);
-                    o.addProperty("contactSheet", Boolean.parseBoolean(a[4]));
-                } else o.addProperty("action", "stop");
-            }
-            case "events" -> {
-                if (a.length == 2) o.addProperty("clear", true);
-                if (a.length == 3) o.addProperty("since", a[2]);
-            }
-            case "block" -> o.add("at", strings(a, 1, 4));
-            case "wait" -> {
-                String kind = a[1];
-                o.addProperty("condition", kind);
-                switch (kind) {
-                    case "ticks" -> o.addProperty("ticks", a[2]);
-                    case "block" -> {
-                        o.add("at", strings(a, 2, 5));
-                        o.addProperty("value", a[5]);
-                    }
-                    case "position" -> {
-                        o.add("at", strings(a, 2, 5));
-                        if (a.length == 7) o.addProperty("radius", a[6]);
-                    }
-                    case "chat", "sound" -> {
-                        o.addProperty("value", a[2]);
-                        if (a.length == 4) o.addProperty("new", true);
-                        if (a.length == 5) o.addProperty("since", a[4]);
-                    }
-                    default -> {
-                        if (a.length >= 3) o.addProperty("value", a[2]);
-                        if (a.length == 4 && a[3].equals("--gone")) o.addProperty("gone", true);
-                    }
-                }
-            }
-            case "keydown", "keyup", "press" -> o.addProperty("key", a[1]);
-            case "move" -> {
-                o.addProperty("key", a[1]);
-                o.addProperty("ticks", a[2]);
-            }
-            case "type" ->
-                    o.addProperty("text", String.join(" ", Arrays.copyOfRange(a, 1, a.length)));
-            case "command" -> o.addProperty("text", a[1]);
-            case "mouse" -> o.add("args", strings(a, 1, a.length));
-            case "look" -> {
-                o.addProperty("yaw", a[1]);
-                o.addProperty("pitch", a[2]);
-            }
-            case "look-at" -> {
-                if (a.length == 3 && a[1].equals("entity")) o.addProperty("entity", a[2]);
-                else if (a.length == 4) o.add("at", strings(a, 1, 4));
-                else throw new IllegalArgumentException(LOOK_AT);
-            }
-            case "slot" -> o.addProperty("slot", a[1]);
-            case "batch" -> {
-                o.addProperty("bail", Boolean.parseBoolean(a[1]));
-                o.add("steps", JsonParser.parseString(a[2]).getAsJsonArray());
-            }
-            default -> {}
-        }
-        return o;
+    private static JsonObject object(JsonElement e) {
+        if (!e.isJsonObject()) throw new IllegalArgumentException("Expected a typed request");
+        return e.getAsJsonObject();
     }
 
     private static final String LOOK_AT = "Expected look-at X Y Z or look-at entity ID";
@@ -247,7 +169,7 @@ public final class Protocol {
     /** Batches report each invalid step in place, so earlier steps still run. */
     private static Command step(JsonElement e) {
         try {
-            JsonObject o = e.isJsonArray() ? legacy(e.getAsJsonArray()) : e.getAsJsonObject();
+            JsonObject o = object(e);
             if (text(o, "op").equals("batch")) throw new IllegalArgumentException("Unknown action");
             return decode(o);
         } catch (RuntimeException error) {
@@ -330,12 +252,6 @@ public final class Protocol {
         StringJoiner out = new StringJoiner(" ");
         for (Object part : parts) if (!part.toString().isEmpty()) out.add(part.toString());
         return out.toString();
-    }
-
-    private static JsonArray strings(String[] a, int from, int to) {
-        JsonArray out = new JsonArray();
-        for (int i = from; i < to; i++) out.add(a[i]);
-        return out;
     }
 
     /** The CLI omits empty text, so a missing field reads as empty. */
