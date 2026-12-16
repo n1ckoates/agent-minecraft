@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Stage the npm release of agent-minecraft.
 //
-// Run after `./gradlew test installDist`, which stages the Go module, embedded
-// JARs and pins in build/cli. This script cross-compiles the native CLI and
+// Run after `./gradlew test installDist`, which writes the pins and Java
+// components that the Go CLI embeds to cli/internal/bundle. This script
+// cross-compiles cli/ with the same flags as the native Gradle build and
 // writes:
 //
 //   build/release/bin/agent-minecraft-{darwin-arm64,darwin-x64,linux-x64}
@@ -27,6 +28,8 @@ import launcher from '../bin/agent-minecraft.cjs';
 const run = promisify(execFile);
 
 export const NAME = 'agent-minecraft';
+// Gradle writes these ignored files, which the embedded tag compiles in.
+export const BUNDLE = ['package.json', 'agent-minecraft-mod.jar', 'preview.jar'];
 export const TARGETS = [
   { os: 'darwin', cpu: 'arm64', goos: 'darwin', goarch: 'arm64' },
   { os: 'darwin', cpu: 'x64', goos: 'darwin', goarch: 'amd64' },
@@ -160,21 +163,23 @@ async function sha256(file) {
 export async function stage({
   root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
   release = path.join(root, 'build', 'release'),
-  cli = path.join(root, 'build', 'cli'),
+  cli = path.join(root, 'cli'),
   build = goBuild,
   pack = npmPack,
 } = {}) {
   const source = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
   const manifest = rootManifest(source);
-  for (const staged of ['go.mod', 'package.json']) {
-    if (!(await exists(path.join(cli, staged)))) {
-      throw new Error(`${path.join(cli, staged)} is missing. Run ./gradlew test installDist first.`);
+  if (!(await exists(path.join(cli, 'go.mod')))) throw new Error(`${path.join(cli, 'go.mod')} is missing`);
+  const bundle = path.join(cli, 'internal', 'bundle');
+  for (const name of BUNDLE) {
+    if (!(await exists(path.join(bundle, name)))) {
+      throw new Error(`${path.join(bundle, name)} is missing. Run ./gradlew test installDist first.`);
     }
   }
   // The binary embeds this copy, so it must match what is being published.
-  const embedded = JSON.parse(await fs.readFile(path.join(cli, 'package.json'), 'utf8'));
+  const embedded = JSON.parse(await fs.readFile(path.join(bundle, 'package.json'), 'utf8'));
   if (embedded.version !== source.version || JSON.stringify(embedded.minecraft) !== JSON.stringify(source.minecraft)) {
-    throw new Error(`${path.join(cli, 'package.json')} is stale: its version or minecraft pins differ from package.json. Run ./gradlew test installDist again.`);
+    throw new Error(`${path.join(bundle, 'package.json')} is stale: its version or minecraft pins differ from package.json. Run ./gradlew test installDist again.`);
   }
   for (const required of ['README.md', 'skills', `bin/${NAME}.cjs`]) {
     if (!(await exists(path.join(root, required)))) throw new Error(`${path.join(root, required)} is missing`);

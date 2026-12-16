@@ -35,16 +35,18 @@ import javax.imageio.ImageIO;
 
 /**
  * Manual end-to-end check after a Minecraft upgrade. Generates small generic fixtures under
- * build/smoke, drives the installed ../agent-minecraft preview launcher like a user would, checks basic visual
- * invariants and writes build/smoke/contact-sheet.png for a human to look at.
+ * build/smoke, drives the CLI that installDist built like a user would, checks basic visual invariants and
+ * writes build/smoke/contact-sheet.png for a human to look at.
  *
  * <p>Needs the GPU for post effects (Vulkan and OpenGL). Never starts a Minecraft client or server.
- * Run from the repository root after installDist. Exits nonzero if any check failed.
+ * Run {@code ./gradlew :preview:smokeTest}, which sets the agentminecraft.cli system property. Exits nonzero if
+ * any check failed.
  */
 public final class SmokeTest {
     private static final Path ROOT = Path.of("").toAbsolutePath();
     private static final Path OUT = ROOT.resolve("build/smoke");
     private static final Path PACK = OUT.resolve("pack");
+    private static final Path CLI = Path.of(System.getProperty("agentminecraft.cli", "agent-minecraft"));
     private static final long TIMEOUT_SECONDS = 300;
 
     private static final int MAGENTA = 0xFF00FF, CYAN = 0x00FFFF, YELLOW = 0xFFFF00;
@@ -64,8 +66,8 @@ public final class SmokeTest {
 
     public static void main(String[] args) throws Exception {
         System.setProperty("java.awt.headless", "true");
-        if (!Files.isExecutable(ROOT.resolve("../agent-minecraft")))
-            throw new IllegalStateException("Run from the preview module directory: " + ROOT);
+        if (!CLI.isAbsolute() || !Files.isExecutable(CLI))
+            throw new IllegalStateException("Run ./gradlew :preview:smokeTest to build and locate the CLI: " + CLI);
         SharedConstants.tryDetectVersion();
         var smoke = new SmokeTest();
         smoke.prepare();
@@ -115,7 +117,7 @@ public final class SmokeTest {
 
     private Run run(String... args) throws Exception {
         var command = new ArrayList<String>();
-        command.add(ROOT.resolve("../agent-minecraft").toString());
+        command.add(CLI.toString());
         command.add("preview");
         command.addAll(List.of(args));
         System.out.println("  $ agent-minecraft preview " + String.join(" ", args).replace(OUT + "/", ""));

@@ -58,11 +58,11 @@ CI checks PRs and main pushes with Gradle, Go and Node. Live Minecraft and GPU t
 
 ```sh
 ./gradlew test installDist
-(cd cli && go vet ./...)
+(cd cli && go vet ./... && go vet -tags embedded ./... && go test -tags embedded ./internal/bundle)
 node --test scripts/*.test.mjs
 node scripts/package.mjs
 knope --validate
 knope --dry-run prepare-release
 ```
 
-The dry run needs a pending change file to propose a version. Staging writes to `build/release/bin/` and `build/release/npm/`. Local tests simulate GitHub and npm without publishing. The source manifest is private to prevent a direct publish of the checkout.
+`installDist` writes the embedded pins and JARs to `cli/internal/bundle/`. Packaging cross-compiles `cli/` with those files and fails if they are missing or stale. The dry run needs a pending change file to propose a version. Staging writes to `build/release/bin/` and `build/release/npm/`. Local tests simulate GitHub and npm without publishing. The source manifest is private to prevent a direct publish of the checkout.
