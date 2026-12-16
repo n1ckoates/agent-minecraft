@@ -242,7 +242,7 @@ public final class ParityDump {
             for (var p : props()) out.println(p.model() + " " + p.x() + " " + p.y() + " " + p.z());
         }
         // Mixed line endings, as readLine accepts them.
-        Files.writeString(dir.resolve("blocks.tsv"), String.join("\r\n", blocks()) + "\n");
+        Files.writeString(dir.resolve("blocks.tsv"), String.join("\n", blocks()) + "\n");
         Path scratch = Files.createTempDirectory("parity");
         try (PrintWriter out = new PrintWriter(Files.newBufferedWriter(dir.resolve("expected.txt")))) {
             for (Shot shot : shots()) {

@@ -23,8 +23,8 @@ func Check(v View) error {
 		!math.IsNaN(v.Z) && !math.IsInf(v.Z, 0) && !math.IsNaN(v.Yaw) && !math.IsInf(v.Yaw, 0) &&
 		!math.IsNaN(v.Pitch) && !math.IsInf(v.Pitch, 0)
 	if !finite || v.Width < 1 || v.Height < 1 || v.Width > math.MaxInt32 || v.Height > math.MaxInt32 ||
-		int64(v.Width)*int64(v.Height)*3 > math.MaxInt32-8 || v.Samples < 1 || v.Samples > 64 ||
-		!(v.FOV > 0 && v.FOV < 180) || !(v.Distance > 0) || !(v.Brightness >= 0 && v.Brightness <= 1) {
+		int64(v.Width)*int64(v.Height) > (math.MaxInt32-8)/3 || v.Samples < 1 || v.Samples > 64 ||
+		!(v.FOV > 0 && v.FOV < 180) || !(v.Distance > 0) || math.IsInf(v.Distance, 1) || !(v.Brightness >= 0 && v.Brightness <= 1) {
 		return fmt.Errorf("a view value is out of range: %+v", v)
 	}
 	return nil

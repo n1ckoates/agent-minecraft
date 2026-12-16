@@ -47,6 +47,20 @@ type Assets struct {
 	cache map[string]map[string]any
 }
 
+// Limit each individual resource, including the uncompressed bytes of a ZIP entry.
+const maxResourceBytes = 64 << 20
+
+func readResource(r io.Reader, key string) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, maxResourceBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", key, err)
+	}
+	if len(data) > maxResourceBytes {
+		return nil, fmt.Errorf("resource exceeds 64 MiB: %s", key)
+	}
+	return data, nil
+}
+
 type archive struct {
 	reader  *zip.ReadCloser
 	entries map[string]*zip.File
@@ -75,14 +89,8 @@ func (z *archive) read(key string) ([]byte, bool, error) {
 		return nil, true, fmt.Errorf("%s: %w", key, err)
 	}
 	defer in.Close()
-	data, err := io.ReadAll(in)
-	if err != nil {
-		return nil, true, fmt.Errorf("%s: %w", key, err)
-	}
-	if data == nil {
-		data = []byte{}
-	}
-	return data, true, nil
+	data, err := readResource(in, key)
+	return data, true, err
 }
 
 // Open layers pack, a directory or ZIP file, over clientJar. Either may be
@@ -154,7 +162,12 @@ func (a *Assets) Read(kind, name, ext string) ([]byte, error) {
 			if !within(a.directory, real) {
 				return nil, fmt.Errorf("asset outside pack: %s", file)
 			}
-			return os.ReadFile(real)
+			in, err := os.Open(real)
+			if err != nil {
+				return nil, err
+			}
+			defer in.Close()
+			return readResource(in, key)
 		}
 	}
 	for _, z := range []*archive{a.pack, a.vanilla} {

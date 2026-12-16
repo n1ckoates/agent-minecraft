@@ -59,7 +59,11 @@ func (b *baker) texture(name string, translucent bool) int {
 	data := b.read("textures", name, ".png")
 	var img image.Image
 	if data != nil {
-		img, _, _ = image.Decode(bytes.NewReader(data))
+		// Bound the decoded pixel count too. A small PNG may expand to gigabytes.
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+		if err == nil && cfg.Height > 0 && cfg.Width <= (64<<20)/cfg.Height {
+			img, _, _ = image.Decode(bytes.NewReader(data))
+		}
 	}
 	var w, h int
 	var px []byte

@@ -437,8 +437,8 @@ func parseInt(b []byte) (int32, bool) {
 	return int32(v), true
 }
 
-// pick follows the client's own position hash, so randomly turned blocks match what a player sees.
-func pick(part []Choice, x, y, z int32) int {
+// Pick follows the client's own position hash, so randomly turned blocks match what a player sees.
+func Pick(part []Choice, x, y, z int) int {
 	if len(part) == 1 {
 		return part[0].Model
 	}
@@ -446,7 +446,7 @@ func pick(part []Choice, x, y, z int32) int {
 	for _, c := range part {
 		total += int32(c.Weight)
 	}
-	l := int64(x*3129871) ^ int64(z)*116129781 ^ int64(y)
+	l := int64(int32(x)*3129871) ^ int64(int32(z))*116129781 ^ int64(int32(y))
 	l = (l*l*42317861 + l*11) >> 16
 	const mask = 1<<48 - 1
 	seed := (l ^ 0x5DEECE66D) & mask
@@ -499,7 +499,7 @@ func (s *Scene) placeAll(fill bool) {
 		st := &s.states[s.blocks[at+3]]
 		for _, part := range st.Parts {
 			if len(part) != 0 {
-				s.place(pick(part, int32(x+s.ox), int32(y+s.oy), int32(z+s.oz)), x, y, z, fill)
+				s.place(Pick(part, x+s.ox, y+s.oy, z+s.oz), x, y, z, fill)
 			}
 		}
 		if st.Fluid != 0 {

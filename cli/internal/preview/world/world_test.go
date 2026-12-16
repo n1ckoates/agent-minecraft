@@ -242,6 +242,8 @@ func TestChecksViews(t *testing.T) {
 		func(v *View) { v.X = math.NaN() },
 		func(v *View) { v.Pitch = math.Inf(1) },
 		func(v *View) { v.Width = 0 },
+		func(v *View) { v.Width, v.Height = math.MaxInt32, math.MaxInt32 },
+		func(v *View) { v.Distance = math.Inf(1) },
 		func(v *View) { v.Width, v.Height = 1<<16, 1<<15 },
 		func(v *View) { v.Samples = 65 },
 		func(v *View) { v.FOV = 180 },
@@ -277,13 +279,13 @@ func TestRejectsBrokenBakedModels(t *testing.T) {
 	}
 }
 
-// pick must match the client's position hash; these come from the Java implementation.
+// Pick must match the client's position hash; these come from the Java implementation.
 func TestPicksLikeTheClient(t *testing.T) {
 	three := []Choice{{1, 10}, {2, 11}, {3, 12}}
 	two := []Choice{{1, 20}, {1, 21}}
 	var got []int
-	for _, p := range [][3]int32{{0, 0, 0}, {1, 64, -1}, {1000, 61, -2000}, {-7, -64, 9}, {123456, 70, -654321}, {5, 5, 5}, {17, 3, -40}, {-1000, 100, 1000}, {2, 0, 3}, {9, 1, 4}} {
-		got = append(got, pick(three, p[0], p[1], p[2]), pick(two, p[0], p[1], p[2]))
+	for _, p := range [][3]int{{0, 0, 0}, {1, 64, -1}, {1000, 61, -2000}, {-7, -64, 9}, {123456, 70, -654321}, {5, 5, 5}, {17, 3, -40}, {-1000, 100, 1000}, {2, 0, 3}, {9, 1, 4}} {
+		got = append(got, Pick(three, p[0], p[1], p[2]), Pick(two, p[0], p[1], p[2]))
 	}
 	want := []int{10, 21, 11, 21, 12, 21, 12, 21, 12, 21, 12, 21, 12, 20, 11, 21, 12, 21, 12, 21}
 	if fmt.Sprint(got) != fmt.Sprint(want) {

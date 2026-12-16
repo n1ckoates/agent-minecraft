@@ -14,7 +14,7 @@ import (
 
 // The digests in testdata/parity/expected.txt come from the Java renderer. To refresh them after a
 // deliberate change, compile testdata/parity/ParityDump.java with Baked, WorldView, WorldRenderer,
-// WorldRendererScene and WorldRendererTracer from preview/src/main/java and run
+// WorldRendererScene and WorldRendererTracer from preview/src/main/java at commit 7d3eabb and run
 //
 //	java -cp <classes> com.nickoates.agentminecraft.preview.ParityDump cli/internal/preview/world/testdata/parity
 //
