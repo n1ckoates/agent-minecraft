@@ -42,7 +42,9 @@ func BenchmarkCommand(b *testing.B) {
 			}
 			b.ResetTimer()
 			for range b.N {
-				cli(b, dir, bc.args...)
+				if r := cli(b, dir, bc.args...); r.code != want {
+					b.Fatalf("expected exit %d\n%s", want, r)
+				}
 			}
 		})
 	}

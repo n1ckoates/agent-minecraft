@@ -24,7 +24,7 @@ After an intended rendering change, add `-update` to rewrite the goldens. Review
 Benchmarks time whole commands, including JVM startup. Compare runs on the same machine.
 
 ```sh
-AGENT_MINECRAFT_BIN=... go test ./integration -run '^$' -bench . -benchtime 5x -count 3
+AGENT_MINECRAFT_BIN="$PWD/../build/install/agent-minecraft/bin/agent-minecraft" go test ./integration -run '^$' -bench . -benchtime 5x -count 3
 ```
 
 ## Design

@@ -134,6 +134,9 @@ func TestBlock(t *testing.T) {
 	t.Parallel()
 	dir := workspace(t)
 	r := cli(t, dir, "preview", "block", "stone", "stone.png", "--pack", "pack", "--size", "128x128")
+	if r.code != 0 {
+		t.Fatalf("expected success\n%s", r)
+	}
 	got := object(t, r, r.stdout)
 	expect(t, got, map[string]any{"command": "block", "states": 1, "props": 0,
 		"width": 128, "height": 128, "path": filepath.Join(dir, "stone.png")})

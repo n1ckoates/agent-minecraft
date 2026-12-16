@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -98,15 +99,23 @@ func matchGolden(tb testing.TB, name string, img *image.NRGBA) {
 	if got.Width != want.Width || got.Height != want.Height {
 		tb.Fatalf("%s: size %dx%d, want %dx%d", name, got.Width, got.Height, want.Width, want.Height)
 	}
+	if len(want.Grid) != gridSize {
+		tb.Fatalf("%s: expected %d rows in golden", path, gridSize)
+	}
 	for row := range want.Grid {
 		wantCells, gotCells := strings.Fields(want.Grid[row]), strings.Fields(got.Grid[row])
-		for col := range wantCells {
-			var a, b [4]int
-			fmt.Sscanf(wantCells[col], "%02x%02x%02x%02x", &a[0], &a[1], &a[2], &a[3])
-			fmt.Sscanf(gotCells[col], "%02x%02x%02x%02x", &b[0], &b[1], &b[2], &b[3])
+		if len(wantCells) != gridSize {
+			tb.Fatalf("%s: expected %d cells on row %d", path, gridSize, row)
+		}
+		for col, cell := range wantCells {
+			a, err := hex.DecodeString(cell)
+			if err != nil || len(a) != 4 {
+				tb.Fatalf("%s: invalid RGBA cell %q at row %d col %d", path, cell, row, col)
+			}
+			b, _ := hex.DecodeString(gotCells[col])
 			for i := range a {
-				if d := a[i] - b[i]; d > tolerance || d < -tolerance {
-					tb.Errorf("%s: cell row %d col %d is %s, want %s ±%d", name, row, col, gotCells[col], wantCells[col], tolerance)
+				if d := int(a[i]) - int(b[i]); d > tolerance || d < -tolerance {
+					tb.Errorf("%s: cell row %d col %d is %s, want %s ±%d", name, row, col, gotCells[col], cell, tolerance)
 					break
 				}
 			}
