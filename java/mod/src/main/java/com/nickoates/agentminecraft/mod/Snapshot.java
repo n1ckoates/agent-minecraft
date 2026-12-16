@@ -115,8 +115,8 @@ public final class Snapshot {
      * @throws IllegalArgumentException for malformed arguments or an unknown entity
      * @throws IllegalStateException without a player in a world
      */
-    public static void lookAt(Minecraft mc, String[] args) {
-        WorldView.lookAt(mc, args);
+    public static void lookAt(Minecraft mc, Vec3 point, String entity) {
+        WorldView.lookAt(mc, point, entity);
     }
 
     static JsonArray hotbar(Inventory inventory) {

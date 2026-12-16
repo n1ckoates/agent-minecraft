@@ -39,22 +39,28 @@ func FFmpeg(root string) string {
 	return "ffmpeg"
 }
 
-// Args validates a record command and returns the arguments to send
-// over the session socket. Starting also checks that FFmpeg runs, because
+// Command holds the recording parameters sent to the client.
+type Command struct {
+	Action, Path, FPS string
+	ContactSheet      bool
+}
+
+// Args validates a record command and returns the request for the
+// client. Starting also checks that FFmpeg runs, because
 // the client depends on it for the whole recording.
-func Args(args []string, root string) ([]string, error) {
+func Args(args []string, root string) (Command, error) {
 	if len(args) == 2 && args[0] == "record" && args[1] == "stop" {
-		return []string{"record", "stop"}, nil
+		return Command{Action: "stop"}, nil
 	}
 	if len(args) < 3 || args[0] != "record" || args[1] != "start" {
-		return nil, errors.New(recordUsage)
+		return Command{}, errors.New(recordUsage)
 	}
 	output, err := filepath.Abs(args[2])
 	if err != nil {
-		return nil, err
+		return Command{}, err
 	}
 	if !strings.HasSuffix(output, ".mp4") && !strings.HasSuffix(output, ".webm") {
-		return nil, errors.New("expected .mp4 or .webm")
+		return Command{}, errors.New("expected .mp4 or .webm")
 	}
 	fps, sheet := 30, false
 	for i := 3; i < len(args); i++ {
@@ -62,35 +68,35 @@ func Args(args []string, root string) ([]string, error) {
 		case "--fps":
 			i++
 			if i == len(args) {
-				return nil, errors.New("missing FPS")
+				return Command{}, errors.New("missing FPS")
 			}
 			fps, err = strconv.Atoi(args[i])
 			if err != nil {
-				return nil, fmt.Errorf("invalid FPS %q", args[i])
+				return Command{}, fmt.Errorf("invalid FPS %q", args[i])
 			}
 			if fps < 1 || fps > 60 {
-				return nil, errors.New("FPS must be 1–60")
+				return Command{}, errors.New("FPS must be 1–60")
 			}
 		case "--contact-sheet":
 			sheet = true
 		default:
-			return nil, errors.New(recordUsage)
+			return Command{}, errors.New(recordUsage)
 		}
 	}
 
 	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
-		return nil, err
+		return Command{}, err
 	}
 	if info, err := os.Stat(output); err == nil && info.IsDir() {
-		return nil, errors.New("destination is a directory")
+		return Command{}, errors.New("destination is a directory")
 	}
 	binary := FFmpeg(root)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := exec.CommandContext(ctx, binary, "-version").Run(); err != nil {
-		return nil, fmt.Errorf("cannot run %s. Set AGENT_MINECRAFT_FFMPEG to a working executable before launch", binary)
+		return Command{}, fmt.Errorf("cannot run %s. Set AGENT_MINECRAFT_FFMPEG to a working executable before launch", binary)
 	}
-	return []string{"record", "start", output, strconv.Itoa(fps), strconv.FormatBool(sheet)}, nil
+	return Command{Action: "start", Path: output, FPS: strconv.Itoa(fps), ContactSheet: sheet}, nil
 }
 
 var recordingFile = regexp.MustCompile(`^video-[0-9]+[.](mp4|webm)$`)

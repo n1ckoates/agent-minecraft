@@ -346,26 +346,17 @@ final class WorldView {
 
     // Aiming
 
-    static void lookAt(Minecraft mc, String[] args) {
-        String usage = "Expected look-at X Y Z or look-at entity ID";
-        if (args == null || args.length < 2 || !"look-at".equals(args[0]))
-            throw new IllegalArgumentException(usage);
+    /** Aims at {@code point}, or at the centre of the entity with network ID or UUID {@code id}. */
+    static void lookAt(Minecraft mc, Vec3 point, String id) {
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null)
             throw new IllegalStateException("No player in a world");
-        Vec3 target;
-        if (args.length == 4) {
-            double x = coordinate(args[1], usage),
-                    y = coordinate(args[2], usage),
-                    z = coordinate(args[3], usage);
-            target = new Vec3(x, y, z);
-        } else if (args.length == 3 && args[1].equals("entity")) {
-            Entity entity = findEntity(mc.level, args[2]);
-            if (entity == null) throw new IllegalArgumentException("No tracked entity " + args[2]);
-            if (entity == player) throw new IllegalArgumentException("Cannot look at yourself");
-            target = entity.getBoundingBox().getCenter();
-        } else {
-            throw new IllegalArgumentException(usage);
+        Vec3 target = point;
+        if (target == null) {
+            Entity found = findEntity(mc.level, id);
+            if (found == null) throw new IllegalArgumentException("No tracked entity " + id);
+            if (found == player) throw new IllegalArgumentException("Cannot look at yourself");
+            target = found.getBoundingBox().getCenter();
         }
         Vec3 eye = player.getEyePosition();
         double dx = target.x - eye.x, dy = target.y - eye.y, dz = target.z - eye.z;
@@ -376,16 +367,6 @@ final class WorldView {
         float pitch = Math.clamp((float) -Math.toDegrees(Math.atan2(dy, horizontal)), -90f, 90f);
         player.setYRot(yaw);
         player.setXRot(pitch);
-    }
-
-    private static double coordinate(String value, String usage) {
-        try {
-            double parsed = Double.parseDouble(value);
-            if (Double.isFinite(parsed)) return parsed;
-        } catch (NumberFormatException ignored) {
-            // Fall through to the usage error.
-        }
-        throw new IllegalArgumentException(usage);
     }
 
     /** Integer network id, or a UUID among tracked entities. */

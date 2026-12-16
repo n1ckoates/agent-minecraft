@@ -3,6 +3,7 @@ package com.nickoates.agentminecraft.mod;
 import com.google.gson.*;
 
 import com.nickoates.agentminecraft.Condition;
+import com.nickoates.agentminecraft.Protocol.*;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -10,27 +11,40 @@ import net.minecraft.world.entity.Entity;
 
 /** Check only the relevant live data each tick. Make the full snapshot once, at success. */
 final class Waits {
-    private static double number(String text) {
-        double n = Double.parseDouble(text);
-        if (!Double.isFinite(n)) throw new IllegalArgumentException("Expected a finite number");
-        return n;
+    static boolean matches(Minecraft mc, Command wait, long start, JsonObject result) {
+        switch (wait) {
+            case WaitBlock w -> {
+                var block = Snapshot.block(mc, w.x(), w.y(), w.z());
+                return new JsonPrimitive(w.id()).equals(block.get("id"));
+            }
+            case WaitPosition w -> {
+                double r = w.radius();
+                return mc.player != null && mc.player.distanceToSqr(w.x(), w.y(), w.z()) <= r * r;
+            }
+            case WaitEvent w -> {
+                if (w.kind().equals("chat") && w.since() == null && !w.fresh())
+                    return Condition.matches(chat(mc), "chat", w.text());
+                // Fresh chat (including repeated identical lines) is matched by sequence.
+                long since = w.since() != null ? w.since() : w.fresh() ? start : 0;
+                JsonObject row = Events.log.match(since, w.kind(), w.text());
+                if (row == null) return false;
+                result.add("matchedEvent", row);
+                return true;
+            }
+            case WaitFor w -> {
+                return matches(mc, w.condition(), w.value(), w.gone());
+            }
+            default -> throw new IllegalArgumentException("Unknown wait condition");
+        }
     }
 
-    static long cursor(String text) {
-        long n = Long.parseLong(text);
-        if (n < 0) throw new IllegalArgumentException("Negative event cursor");
-        return n;
+    private static JsonObject chat(Minecraft mc) {
+        JsonObject state = new JsonObject();
+        state.add("chat", Snapshot.chat(mc.gui.hud.getChat()));
+        return state;
     }
 
-    static JsonObject block(Minecraft mc, String[] a, int i) {
-        return Snapshot.block(
-                mc, Integer.parseInt(a[i]), Integer.parseInt(a[i + 1]), Integer.parseInt(a[i + 2]));
-    }
-
-    static boolean matches(Minecraft mc, String[] a, long start, JsonObject result) {
-        String kind = a[1];
-        String value = a.length >= 3 ? a[2] : "";
-        boolean gone = a.length == 4 && a[3].equals("--gone");
+    private static boolean matches(Minecraft mc, String kind, String value, boolean gone) {
         JsonObject state = new JsonObject();
         switch (kind) {
             case "ready":
@@ -76,25 +90,6 @@ final class Waits {
                                     .equals(value)) return !gone;
                 }
                 return gone;
-            case "block":
-                return new JsonPrimitive(a[5]).equals(block(mc, a, 2).get("id"));
-            case "position":
-                double x = number(a[2]), y = number(a[3]), z = number(a[4]);
-                double r = a.length == 7 ? number(a[6]) : 0.5;
-                if (r < 0) throw new IllegalArgumentException("Negative radius");
-                return mc.player != null && mc.player.distanceToSqr(x, y, z) <= r * r;
-            case "chat":
-                if (a.length == 3) {
-                    state.add("chat", Snapshot.chat(mc.gui.hud.getChat()));
-                    break;
-                }
-            // Fresh chat (including repeated identical lines) is matched by sequence.
-            case "sound":
-                long since = a.length == 5 ? cursor(a[4]) : a.length == 4 ? start : 0;
-                JsonObject row = Events.log.match(since, kind, value);
-                if (row == null) return false;
-                result.add("matchedEvent", row);
-                return true;
             default:
                 throw new IllegalArgumentException("Unknown wait condition: " + kind);
         }
