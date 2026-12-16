@@ -22,6 +22,7 @@ const help = `agent-minecraft [--session NAME] COMMAND
   install                              verify or install shared Minecraft and Fabric files
   launch [--foreground] [--headed] [--player NAME]
   sessions                             list running clients
+  dashboard start [--port PORT] | stop watch local sessions and command results
   connect 127.0.0.1[:PORT]             join trusted local server, accept its packs
   disconnect | reconnect | close       return to menu, rejoin, or quit
   snapshot                             read client state, HUD, target, tab and entities
@@ -95,6 +96,8 @@ func run(args []string) error {
 	s := session.New(root, name, install(minecraft.FullClient), bundle.ModJar)
 	var result object
 	switch args[0] {
+	case "dashboard":
+		result, err = session.Dashboard(root, args[1:])
 	case "--version", "install":
 		if len(args) != 1 {
 			return fmt.Errorf("usage: %s", args[0])
@@ -113,6 +116,9 @@ func run(args []string) error {
 	}
 	if err != nil {
 		return err
+	}
+	if result == nil {
+		return nil
 	}
 	out := json.NewEncoder(os.Stdout)
 	if rows, ok := result["results"]; ok {

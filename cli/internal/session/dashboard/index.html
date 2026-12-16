@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sessions · agent-minecraft</title>
+  <link rel="icon" href="/cube.svg" />
+  <link rel="stylesheet" href="/style.css" />
+  <script defer src="/app.js"></script>
+  <header>
+    <h1><img src="/cube.svg" alt="" />agent-minecraft</h1>
+    <span id="status" role="status">Connecting…</span>
+  </header>
+  <main>
+    <section>
+      <div class="heading">
+        <h2>Sessions <small id="count"></small></h2>
+        <button id="pause">Pause views</button>
+      </div>
+      <div id="views"></div>
+      <div id="empty" hidden>
+        <img src="/cube.svg" alt="" />
+        <h3>Waiting for a client</h3>
+        <p>Start a session in your terminal. Its view will appear here.</p>
+        <code>agent-minecraft --session scout launch</code>
+      </div>
+    </section>
+    <section>
+      <div class="heading">
+        <h2>Activity</h2>
+        <select aria-label="Filter activity by session" id="filter">
+          <option value="">All sessions</option>
+        </select>
+      </div>
+      <div id="feed"></div>
+      <p id="quiet">Commands and results will appear here.</p>
+    </section>
+  </main>
+  <template id="view"
+    ><article>
+      <figure><img alt="" /><span>Waiting for a frame…</span></figure>
+      <div class="caption"><b></b><button>Expand</button></div>
+    </article></template
+  >
+  <template id="event"
+    ><details>
+      <summary><time></time><b></b><span></span><code></code></summary>
+      <pre></pre></details
+  ></template>
+</html>

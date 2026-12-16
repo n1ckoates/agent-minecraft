@@ -25,6 +25,7 @@ public final class Bridge {
 
     public static void render(Minecraft mc) {
         Actions.render(mc);
+        LiveView.render(mc);
     }
 
     static Path directory() {
@@ -38,6 +39,7 @@ public final class Bridge {
             // Fail before accepting commands rather than reporting moved members as null.
             Access.require();
             socket = Path.of(location);
+            LiveView.start(socket.resolveSibling("view.sock"));
             var control =
                     new ControlSocket(pending, Duration.ofSeconds(65), Duration.ofSeconds(130));
             Thread.ofPlatform()

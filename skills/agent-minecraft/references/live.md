@@ -2,6 +2,8 @@
 
 Clients render with their windows hidden by default. Add `--headed` at launch when the user wants to watch. The `--foreground` flag controls process lifetime independently. Snapshots report `windowHidden` and `windowFocused`.
 
+To watch all sessions, run `agent-minecraft dashboard start` and open the returned loopback URL. The read-only dashboard shows commands, typed text and results while it runs. Use `dashboard stop` to stop your viewer independently of the clients.
+
 ## Prepare
 
 1. Identify an observable claim and the smallest action that should establish it. Keep ordinary unit tests separate.
