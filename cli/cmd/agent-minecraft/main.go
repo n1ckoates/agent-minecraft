@@ -1,14 +1,19 @@
+// Command agent-minecraft controls live Minecraft clients and renders offline previews.
 package main
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
-	"regexp"
-	"strconv"
-	"time"
+	"path/filepath"
+	"strings"
+
+	"github.com/n1ckoates/agent-minecraft/cli/internal/bundle"
+	"github.com/n1ckoates/agent-minecraft/cli/internal/minecraft"
+	"github.com/n1ckoates/agent-minecraft/cli/internal/preview"
+	"github.com/n1ckoates/agent-minecraft/cli/internal/session"
+	"github.com/n1ckoates/agent-minecraft/cli/internal/version"
 )
 
 const help = `agent-minecraft [--session NAME] COMMAND
@@ -46,25 +51,9 @@ Default session is "default". Launch hides the window unless --headed is specifi
 
 type object = map[string]any
 
-var sessionName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,24}$`)
-var loopback = regexp.MustCompile(`^(localhost|127\.0\.0\.1)(:([0-9]{1,5}))?$`)
+var errBatch = errors.New("batch failed")
 
-func port(address string) (string, error) {
-	match := loopback.FindStringSubmatch(address)
-	if match == nil {
-		return "", errors.New("expected localhost[:PORT] or 127.0.0.1[:PORT]")
-	}
-	if match[3] == "" {
-		return "25565", nil
-	}
-	n, _ := strconv.Atoi(match[3])
-	if n < 1 || n > 65535 {
-		return "", errors.New("invalid port")
-	}
-	return strconv.Itoa(n), nil
-}
-
-func launchCLI() {
+func main() {
 	if err := run(os.Args[1:]); err != nil {
 		if !errors.Is(err, errBatch) {
 			json.NewEncoder(os.Stderr).Encode(object{"error": err.Error()})
@@ -76,7 +65,7 @@ func launchCLI() {
 func run(args []string) error {
 	name := "default"
 	if len(args) > 0 && args[0] == "--session" {
-		if len(args) < 3 || !sessionName.MatchString(args[1]) {
+		if len(args) < 3 || !session.ValidName(args[1]) {
 			return errors.New("expected --session NAME COMMAND (1–24 letters, digits, _ or -)")
 		}
 		name, args = args[1], args[2:]
@@ -89,15 +78,35 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	s := newSession(root, name)
+	install := func(mode minecraft.Mode) func() (minecraft.Runtime, error) {
+		return func() (minecraft.Runtime, error) { return installRuntime(root, mode) }
+	}
 	if args[0] == "preview" {
 		if len(args) == 2 && args[1] == "--version" {
 			args = args[1:]
 		} else {
-			return s.preview(args[1:])
+			return preview.Run(args[1:], preview.Options{Root: root, Renderer: bundle.PreviewJar, Vanilla: install(minecraft.Vanilla)})
 		}
 	}
-	result, err := s.execute(args)
+	s := session.New(root, name, install(minecraft.FullClient), bundle.ModJar)
+	var result object
+	switch args[0] {
+	case "--version", "install":
+		if len(args) != 1 {
+			return fmt.Errorf("usage: %s", args[0])
+		}
+		if args[0] == "install" {
+			_, err = installRuntime(root, minecraft.FullClient)
+			result = object{"ok": true}
+		} else {
+			var p version.Release
+			if p, err = release(); err == nil {
+				result = object{"tool": "agent-minecraft", "version": p.Tool, "minecraft": p.Minecraft, "fabricLoader": p.FabricLoader, "java": p.Java}
+			}
+		}
+	default:
+		result, err = s.Execute(args)
+	}
 	if err != nil {
 		return err
 	}
@@ -114,105 +123,39 @@ func run(args []string) error {
 	if err := out.Encode(result); err != nil {
 		return err
 	}
-	if s.child != nil {
-		return s.waitForeground()
-	}
-	return nil
+	return s.WaitForeground()
 }
 
-func (s *session) execute(a []string) (object, error) {
-	switch a[0] {
-	case "--version", "install", "sessions", "close", "disconnect", "reconnect":
-		if len(a) != 1 {
-			return nil, fmt.Errorf("usage: %s", a[0])
+// State stays writable across npx installs, upgrades and different working directories.
+func stateHome() (string, error) {
+	if dir := os.Getenv("AGENT_MINECRAFT_HOME"); dir != "" {
+		if !filepath.IsAbs(dir) || strings.ContainsRune(dir, os.PathListSeparator) {
+			return "", errors.New("AGENT_MINECRAFT_HOME must be absolute and contain no classpath separator")
 		}
-		switch a[0] {
-		case "--version":
-			p, err := readRelease(s.root)
-			if err != nil {
-				return nil, err
-			}
-			return object{"tool": "agent-minecraft", "version": p.toolVersion, "minecraft": p.minecraftVersion, "fabricLoader": p.loaderVersion, "java": p.java}, nil
-		case "install":
-			_, err := s.runtime(fullClient)
-			return object{"ok": true}, err
-		case "sessions":
-			return listSessions(s.root)
-		case "close":
-			pid := s.pid()
-			result, err := s.request(a)
-			if err == nil {
-				err = s.waitExit(pid)
-			}
-			return result, err
-		default:
-			return s.request(a)
-		}
-	case "launch":
-		return s.launch(a[1:])
-	case "connect":
-		if len(a) != 2 {
-			return nil, errors.New("usage: connect localhost[:PORT]")
-		}
-		p, err := port(a[1])
-		if err != nil {
-			return nil, err
-		}
-		return s.request([]string{"connect", p})
-	case "record":
-		wire, err := recordArgs(a, s.root)
-		if err != nil {
-			return nil, err
-		}
-		result, err := s.request(wire)
-		if err == nil && a[1] == "stop" {
-			err = finishRecording(result, s.dir, s.root)
-		}
-		return result, err
-	case "batch":
-		return s.batch(a[1:], os.Stdin)
+		return filepath.Clean(dir), nil
 	}
-	step, err := parseStep(a)
+	home, err := os.UserHomeDir()
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	result, err := s.request(step.args)
-	if err == nil {
-		err = step.publish(s.dir, result)
-	}
-	return result, err
+	return filepath.Join(home, ".agent-minecraft"), nil
 }
 
-func (s *session) request(args []string) (object, error) {
-	deadline := time.Now().Add(70 * time.Second)
-	if args[0] == "batch" {
-		deadline = time.Now().Add(140 * time.Second)
+func release() (version.Release, error) {
+	if bundle.Metadata == nil {
+		return version.Release{}, errors.New("missing embedded release metadata, run ./gradlew installDist")
 	}
-	var conn net.Conn
-	for {
-		c, err := net.DialTimeout("unix", s.socket, 2*time.Second)
-		if err == nil {
-			conn = c
-			break
-		}
-		if args[0] != "wait" || args[1] != "menu" || time.Until(deadline) < 10*time.Second {
-			return nil, fmt.Errorf("session unavailable, run launch first (%s): %w", s.log, err)
-		}
-		time.Sleep(100 * time.Millisecond)
+	return version.Parse(bundle.Metadata)
+}
+
+func installRuntime(root string, mode minecraft.Mode) (minecraft.Runtime, error) {
+	p, err := release()
+	if err != nil {
+		return minecraft.Runtime{}, err
 	}
-	defer conn.Close()
-	if err := conn.SetDeadline(deadline); err != nil {
-		return nil, err
+	shared, err := minecraft.Home()
+	if err != nil {
+		return minecraft.Runtime{}, err
 	}
-	if err := json.NewEncoder(conn).Encode(args); err != nil {
-		return nil, err
-	}
-	var reply object
-	if err := json.NewDecoder(conn).Decode(&reply); err != nil {
-		return nil, fmt.Errorf("client reply failed, see %s: %w", s.log, err)
-	}
-	if msg, ok := reply["error"].(string); ok {
-		return nil, errors.New(msg)
-	}
-	return reply, nil
+	return minecraft.Installer{Release: p, Launcher: shared, Private: filepath.Join(root, ".runtime")}.Install(mode)
 }

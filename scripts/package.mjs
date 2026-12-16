@@ -108,7 +108,7 @@ export function goEnv(target, base = process.env) {
 }
 
 export async function goBuild({ cli, target, output, go = 'go' }) {
-  await run(go, ['build', '-buildvcs=false', '-tags', 'embedded', '-trimpath', '-ldflags=-s -w', '-o', output, '.'],
+  await run(go, ['build', '-buildvcs=false', '-tags', 'embedded', '-trimpath', '-ldflags=-s -w', '-o', output, './cmd/agent-minecraft'],
     { cwd: cli, env: goEnv(target), maxBuffer: 16 << 20 });
 }
 

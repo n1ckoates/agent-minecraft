@@ -1,4 +1,4 @@
-package main
+package session
 
 import (
 	"encoding/json"
@@ -12,9 +12,10 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf16"
+
+	"github.com/n1ckoates/agent-minecraft/cli/internal/recording"
 )
 
-var errBatch = errors.New("batch failed")
 var frameFile = regexp.MustCompile(`^frame-[0-9]+\.png$`)
 
 type step struct {
@@ -129,7 +130,7 @@ func (st step) publish(dir string, row object) error {
 	if !frameFile.MatchString(file) {
 		return errors.New("unexpected screenshot path")
 	}
-	if err := moveFile(filepath.Join(dir, file), st.dest); err != nil {
+	if err := recording.MoveFile(filepath.Join(dir, file), st.dest); err != nil {
 		return err
 	}
 	delete(row, "file")
@@ -194,7 +195,7 @@ func parseBatch(args []string, input io.Reader) ([]step, bool, error) {
 	return steps, bail, nil
 }
 
-func (s *session) batch(args []string, input io.Reader) (object, error) {
+func (s *Session) batch(args []string, input io.Reader) (object, error) {
 	steps, bail, err := parseBatch(args, input)
 	if err != nil {
 		return nil, err

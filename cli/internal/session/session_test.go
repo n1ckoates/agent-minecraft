@@ -1,4 +1,4 @@
-package main
+package session
 
 import (
 	"encoding/json"
@@ -65,7 +65,7 @@ func TestPrivateIPC(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
-	s := newSession(dir, "test")
+	s := open(dir, "test")
 	if err = os.MkdirAll(s.dir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -96,5 +96,20 @@ func TestPrivateIPC(t *testing.T) {
 	}
 	if err = (step{dest: dst}).publish(s.dir, object{"file": "../other.png"}); err == nil {
 		t.Fatal("unsafe file")
+	}
+}
+
+func TestStartupDiagnostic(t *testing.T) {
+	s := open(t.TempDir(), "test")
+	if err := os.MkdirAll(s.dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const report = "AGENT_MINECRAFT_ACCESS: Minecraft test lacks 1 private member\nAGENT_MINECRAFT_ACCESS:   chat history\nAGENT_MINECRAFT_ACCESS:     field Chat.missing: not found\n"
+	if err := os.WriteFile(s.log, []byte("other log text\n"+report+"crash report\n"+report), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got := s.startupError("exited").Error()
+	if strings.Count(got, "Chat.missing") != 1 || !strings.Contains(got, "chat history") || !strings.Contains(got, s.log) || strings.Contains(got, "other log text") {
+		t.Fatal(got)
 	}
 }

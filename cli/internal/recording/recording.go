@@ -1,4 +1,6 @@
-package main
+// Package recording validates record commands, moves finished videos out of
+// the private session directory and builds contact sheets with FFmpeg.
+package recording
 
 import (
 	"context"
@@ -21,9 +23,9 @@ import (
 
 const recordUsage = "usage: record start FILE.mp4|FILE.webm [--fps 1-60] [--contact-sheet] | record stop"
 
-// ffmpeg returns the FFmpeg executable: AGENT_MINECRAFT_FFMPEG, then the
+// FFmpeg returns the FFmpeg executable: AGENT_MINECRAFT_FFMPEG, then the
 // cached runtime copy, then whatever "ffmpeg" resolves to on PATH.
-func ffmpeg(root string) string {
+func FFmpeg(root string) string {
 	if override := os.Getenv("AGENT_MINECRAFT_FFMPEG"); strings.TrimSpace(override) != "" {
 		if abs, err := filepath.Abs(override); err == nil {
 			return abs
@@ -37,10 +39,10 @@ func ffmpeg(root string) string {
 	return "ffmpeg"
 }
 
-// recordArgs validates a record command and returns the arguments to send
+// Args validates a record command and returns the arguments to send
 // over the session socket. Starting also checks that FFmpeg runs, because
 // the client depends on it for the whole recording.
-func recordArgs(args []string, root string) ([]string, error) {
+func Args(args []string, root string) ([]string, error) {
 	if len(args) == 2 && args[0] == "record" && args[1] == "stop" {
 		return []string{"record", "stop"}, nil
 	}
@@ -82,7 +84,7 @@ func recordArgs(args []string, root string) ([]string, error) {
 	if info, err := os.Stat(output); err == nil && info.IsDir() {
 		return nil, errors.New("destination is a directory")
 	}
-	binary := ffmpeg(root)
+	binary := FFmpeg(root)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := exec.CommandContext(ctx, binary, "-version").Run(); err != nil {
@@ -93,11 +95,11 @@ func recordArgs(args []string, root string) ([]string, error) {
 
 var recordingFile = regexp.MustCompile(`^video-[0-9]+[.](mp4|webm)$`)
 
-// finishRecording moves the client's finished video from the private session
+// Finish moves the client's finished video from the private session
 // directory to the requested destination and optionally adds a contact sheet.
 // It rewrites result in place: "file" is removed, and "contactSheet" becomes
 // the PNG path (with "thumbnails") or is dropped when no sheet was requested.
-func finishRecording(result map[string]any, sessionDir, root string) error {
+func Finish(result map[string]any, sessionDir, root string) error {
 	dest, _ := result["path"].(string)
 	file, _ := result["file"].(string)
 	delete(result, "file")
@@ -105,7 +107,7 @@ func finishRecording(result map[string]any, sessionDir, root string) error {
 		!strings.HasSuffix(dest, filepath.Ext(file)) {
 		return errors.New("unexpected recording path")
 	}
-	if err := moveFile(filepath.Join(sessionDir, file), dest); err != nil {
+	if err := MoveFile(filepath.Join(sessionDir, file), dest); err != nil {
 		return err
 	}
 	wantSheet, ok := result["contactSheet"].(bool)
@@ -118,7 +120,7 @@ func finishRecording(result map[string]any, sessionDir, root string) error {
 	}
 	fps, _ := result["fps"].(float64)
 	sheet := strings.TrimSuffix(dest, filepath.Ext(dest)) + "-contact.png"
-	count, err := generateContactSheet(ffmpeg(root), dest, sheet, int(fps))
+	count, err := generateContactSheet(FFmpeg(root), dest, sheet, int(fps))
 	if err != nil {
 		return fmt.Errorf("video saved to %s but contact sheet failed: %w", dest, err)
 	}
@@ -127,9 +129,9 @@ func finishRecording(result map[string]any, sessionDir, root string) error {
 	return nil
 }
 
-// moveFile renames, replacing any existing file, and copies when the session
+// MoveFile renames, replacing any existing file, and copies when the session
 // and destination are on different filesystems.
-func moveFile(from, to string) error {
+func MoveFile(from, to string) error {
 	err := os.Rename(from, to)
 	if err == nil || !errors.Is(err, syscall.EXDEV) {
 		return err

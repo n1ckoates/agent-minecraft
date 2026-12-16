@@ -1,4 +1,4 @@
-package main
+package session
 
 import (
 	"bufio"
@@ -14,21 +14,36 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/n1ckoates/agent-minecraft/cli/internal/minecraft"
+	"github.com/n1ckoates/agent-minecraft/cli/internal/recording"
 )
 
-type session struct {
+// Session is one named client under a state directory. Its private directory
+// holds the control socket, client log, pid and game directory.
+type Session struct {
 	root, dir, socket, log string
+	client                 func() (minecraft.Runtime, error)
+	mod                    []byte
 	child                  *exec.Cmd
 	exited                 chan error
 	signals                chan os.Signal
 }
 
-func newSession(root, name string) *session {
-	dir := filepath.Join(root, ".sessions", name)
-	return &session{root: root, dir: dir, socket: filepath.Join(dir, "control.sock"), log: filepath.Join(dir, "client.log")}
+// New returns the session called name under the state directory root. Launch
+// resolves the full client with client and installs mod into its game directory.
+func New(root, name string, client func() (minecraft.Runtime, error), mod []byte) *Session {
+	s := open(root, name)
+	s.client, s.mod = client, mod
+	return s
 }
 
-func (s *session) pid() int {
+func open(root, name string) *Session {
+	dir := filepath.Join(root, ".sessions", name)
+	return &Session{root: root, dir: dir, socket: filepath.Join(dir, "control.sock"), log: filepath.Join(dir, "client.log")}
+}
+
+func (s *Session) pid() int {
 	data, _ := os.ReadFile(filepath.Join(s.dir, "pid"))
 	n, _ := strconv.Atoi(strings.Split(strings.TrimSpace(string(data)), " ")[0])
 	return n
@@ -36,7 +51,7 @@ func (s *session) pid() int {
 
 // PID reuse must not make a stale session look alive. Check the launch argument
 // only for lifecycle commands, never in the hot path of a socket request.
-func (s *session) alive(pid int) bool {
+func (s *Session) alive(pid int) bool {
 	if pid <= 0 || syscall.Kill(pid, 0) != nil {
 		return false
 	}
@@ -54,7 +69,7 @@ func listSessions(root string) (object, error) {
 		if !d.IsDir() || !sessionName.MatchString(d.Name()) {
 			continue
 		}
-		s := newSession(root, d.Name())
+		s := open(root, d.Name())
 		if pid := s.pid(); s.alive(pid) {
 			rows = append(rows, object{"name": d.Name(), "pid": pid, "log": s.log})
 		}
@@ -111,7 +126,7 @@ maxFps:60
 guiScale:2
 `
 
-func (s *session) launch(args []string) (object, error) {
+func (s *Session) launch(args []string) (object, error) {
 	opts, err := parseLaunch(args)
 	if err != nil {
 		return nil, err
@@ -136,7 +151,7 @@ func (s *session) launch(args []string) (object, error) {
 	if err = os.Remove(s.socket); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	rt, err := s.runtime(fullClient)
+	rt, err := s.client()
 	if err != nil {
 		return nil, err
 	}
@@ -144,10 +159,10 @@ func (s *session) launch(args []string) (object, error) {
 	if err = os.MkdirAll(filepath.Join(game, "mods"), 0700); err != nil {
 		return nil, err
 	}
-	if len(modJar) == 0 {
+	if len(s.mod) == 0 {
 		return nil, errors.New("use the CLI built by ./gradlew installDist")
 	}
-	if err = os.WriteFile(filepath.Join(game, "mods", "agent-minecraft.jar"), modJar, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(game, "mods", "agent-minecraft.jar"), s.mod, 0600); err != nil {
 		return nil, err
 	}
 	options := filepath.Join(game, "options.txt")
@@ -156,7 +171,7 @@ func (s *session) launch(args []string) (object, error) {
 			return nil, err
 		}
 	}
-	jvm := []string{"-Xmx2500M", "-Dagent.ffmpeg=" + ffmpeg(s.root), "-Dagent.socket=" + s.socket}
+	jvm := []string{"-Xmx2500M", "-Dagent.ffmpeg=" + recording.FFmpeg(s.root), "-Dagent.socket=" + s.socket}
 	if !opts.headed {
 		jvm = append(jvm, "-Dagent.hidden=true", "-Dapple.awt.UIElement=true")
 	}
@@ -219,7 +234,7 @@ func (s *session) launch(args []string) (object, error) {
 
 // Minecraft repeats the exception in its crash report. Show only the first
 // compatibility report, without forwarding arbitrary log lines to the caller.
-func (s *session) startupError(reason string) error {
+func (s *Session) startupError(reason string) error {
 	const marker = "AGENT_MINECRAFT_ACCESS: "
 	var report []string
 	if log, err := os.Open(s.log); err == nil {
@@ -246,7 +261,12 @@ func (s *session) startupError(reason string) error {
 	return fmt.Errorf("%s\nSee %s", reason, s.log)
 }
 
-func (s *session) waitForeground() error {
+// WaitForeground waits for a client started by launch --foreground, forwarding
+// interrupts to it. It returns immediately for other commands.
+func (s *Session) WaitForeground() error {
+	if s.child == nil {
+		return nil
+	}
 	select {
 	case <-s.signals:
 		s.child.Process.Signal(syscall.SIGTERM)
@@ -258,7 +278,8 @@ func (s *session) waitForeground() error {
 	}
 	return nil
 }
-func (s *session) waitExit(pid int) error {
+
+func (s *Session) waitExit(pid int) error {
 	end := time.Now().Add(20 * time.Second)
 	for s.alive(pid) {
 		if time.Now().After(end) {

@@ -1,4 +1,4 @@
-package main
+package recording
 
 import (
 	"bytes"
@@ -15,7 +15,7 @@ func TestRecordArgsFormatsAndFrameRate(t *testing.T) {
 	dir := t.TempDir()
 	out := filepath.Join(dir, "clips", "intro.mp4")
 
-	got, err := recordArgs([]string{"record", "start", out}, dir)
+	got, err := Args([]string{"record", "start", out}, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +27,7 @@ func TestRecordArgsFormatsAndFrameRate(t *testing.T) {
 	}
 
 	webm := filepath.Join(dir, "intro.webm")
-	got, err = recordArgs([]string{"record", "start", webm, "--contact-sheet", "--fps", "60"}, dir)
+	got, err = Args([]string{"record", "start", webm, "--contact-sheet", "--fps", "60"}, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestRecordArgsFormatsAndFrameRate(t *testing.T) {
 	}
 
 	for _, rate := range []string{"0", "-1", "61", "abc"} {
-		if _, err := recordArgs([]string{"record", "start", out, "--fps", rate}, dir); err == nil {
+		if _, err := Args([]string{"record", "start", out, "--fps", rate}, dir); err == nil {
 			t.Errorf("FPS %q accepted", rate)
 		}
 	}
@@ -48,7 +48,7 @@ func TestRecordArgsFormatsAndFrameRate(t *testing.T) {
 		{"record", "pause", out},
 		{"record", "stop", "extra"},
 	} {
-		if _, err := recordArgs(args, dir); err == nil {
+		if _, err := Args(args, dir); err == nil {
 			t.Errorf("%q accepted", args)
 		}
 	}
@@ -58,7 +58,7 @@ func TestRecordArgsRelativeAndStop(t *testing.T) {
 	t.Setenv("AGENT_MINECRAFT_FFMPEG", "/usr/bin/true")
 	dir := t.TempDir()
 	t.Chdir(dir)
-	got, err := recordArgs([]string{"record", "start", "a/../b.mp4"}, dir)
+	got, err := Args([]string{"record", "start", "a/../b.mp4"}, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestRecordArgsRelativeAndStop(t *testing.T) {
 	if got[2] != filepath.Join(wd, "b.mp4") {
 		t.Fatalf("output %q is not absolute and clean", got[2])
 	}
-	got, err = recordArgs([]string{"record", "stop"}, dir)
+	got, err = Args([]string{"record", "stop"}, dir)
 	if err != nil || !reflect.DeepEqual(got, []string{"record", "stop"}) {
 		t.Fatalf("stop: %q %v", got, err)
 	}
@@ -75,12 +75,12 @@ func TestRecordArgsRelativeAndStop(t *testing.T) {
 func TestRecordArgsRejectsBrokenFFmpegAndDirectories(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("AGENT_MINECRAFT_FFMPEG", "/usr/bin/false")
-	if _, err := recordArgs([]string{"record", "start", filepath.Join(dir, "x.mp4")}, dir); err == nil {
+	if _, err := Args([]string{"record", "start", filepath.Join(dir, "x.mp4")}, dir); err == nil {
 		t.Error("failing FFmpeg accepted")
 	}
 	t.Setenv("AGENT_MINECRAFT_FFMPEG", "/usr/bin/true")
 	os.Mkdir(filepath.Join(dir, "d.mp4"), 0o755)
-	if _, err := recordArgs([]string{"record", "start", filepath.Join(dir, "d.mp4")}, dir); err == nil {
+	if _, err := Args([]string{"record", "start", filepath.Join(dir, "d.mp4")}, dir); err == nil {
 		t.Error("directory destination accepted")
 	}
 }
@@ -88,27 +88,27 @@ func TestRecordArgsRejectsBrokenFFmpegAndDirectories(t *testing.T) {
 func TestFFmpegResolution(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("AGENT_MINECRAFT_FFMPEG", "")
-	if got := ffmpeg(root); got != "ffmpeg" {
+	if got := FFmpeg(root); got != "ffmpeg" {
 		t.Errorf("fallback %q", got)
 	}
 	cached := filepath.Join(root, ".runtime", "bin", "ffmpeg")
 	os.MkdirAll(filepath.Dir(cached), 0o755)
 	os.WriteFile(cached, nil, 0o644)
-	if got := ffmpeg(root); got != "ffmpeg" {
+	if got := FFmpeg(root); got != "ffmpeg" {
 		t.Errorf("non-executable cache used: %q", got)
 	}
 	os.Chmod(cached, 0o755)
-	if got := ffmpeg(root); got != cached {
+	if got := FFmpeg(root); got != cached {
 		t.Errorf("cache %q", got)
 	}
 	t.Setenv("AGENT_MINECRAFT_FFMPEG", "  ")
-	if got := ffmpeg(root); got != cached {
+	if got := FFmpeg(root); got != cached {
 		t.Errorf("blank override used: %q", got)
 	}
 	t.Chdir(root)
 	t.Setenv("AGENT_MINECRAFT_FFMPEG", "tools/ff")
 	wd, _ := os.Getwd()
-	if got := ffmpeg(root); got != filepath.Join(wd, "tools", "ff") {
+	if got := FFmpeg(root); got != filepath.Join(wd, "tools", "ff") {
 		t.Errorf("override %q", got)
 	}
 }
@@ -149,7 +149,7 @@ func TestFinishRecordingValidatesAndMoves(t *testing.T) {
 		{"path": dest, "contactSheet": false},
 		{"file": "video-1.mp4", "contactSheet": false},
 	} {
-		if err := finishRecording(bad, session, session); err == nil {
+		if err := Finish(bad, session, session); err == nil {
 			t.Errorf("%v accepted", bad)
 		}
 	}
@@ -157,7 +157,7 @@ func TestFinishRecordingValidatesAndMoves(t *testing.T) {
 	os.WriteFile(filepath.Join(session, "video-7.mp4"), []byte("new"), 0o644)
 	os.WriteFile(dest, []byte("old"), 0o644)
 	result := map[string]any{"path": dest, "file": "video-7.mp4", "contactSheet": false, "fps": 30.0}
-	if err := finishRecording(result, session, session); err != nil {
+	if err := Finish(result, session, session); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(dest); string(data) != "new" {
@@ -170,7 +170,7 @@ func TestFinishRecordingValidatesAndMoves(t *testing.T) {
 
 func TestFinishRecordingWritesContactSheet(t *testing.T) {
 	// Prefer the checkout's cached runtime FFmpeg, as the CLI does.
-	binary, err := exec.LookPath(ffmpeg(".."))
+	binary, err := exec.LookPath(FFmpeg("../../.."))
 	if err != nil {
 		t.Skip("ffmpeg not installed")
 	}
@@ -186,7 +186,7 @@ func TestFinishRecordingWritesContactSheet(t *testing.T) {
 	}
 	dest := filepath.Join(outDir, "run.webm")
 	result := map[string]any{"path": dest, "file": "video-1.webm", "contactSheet": true, "fps": 30.0}
-	if err := finishRecording(result, session, session); err != nil {
+	if err := Finish(result, session, session); err != nil {
 		t.Fatal(err)
 	}
 	sheet := filepath.Join(outDir, "run-contact.png")
@@ -221,7 +221,7 @@ func TestFinishRecordingReportsSheetFailureAfterSaving(t *testing.T) {
 	session, outDir := t.TempDir(), t.TempDir()
 	os.WriteFile(filepath.Join(session, "video-1.mp4"), []byte("x"), 0o644)
 	dest := filepath.Join(outDir, "a.mp4")
-	err := finishRecording(map[string]any{"path": dest, "file": "video-1.mp4", "contactSheet": true, "fps": 30.0}, session, session)
+	err := Finish(map[string]any{"path": dest, "file": "video-1.mp4", "contactSheet": true, "fps": 30.0}, session, session)
 	if err == nil {
 		t.Fatal("failure not reported")
 	}

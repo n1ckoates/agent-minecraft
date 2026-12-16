@@ -11,9 +11,9 @@ Relaunch clients after rebuilding. Test changed commands outside the checkout to
 
 ## Layout
 
-- `cli/` is the Go CLI. Build and test it directly with `go`.
+- `cli/` is one Go module. Its commands in `cmd/` are `agent-minecraft`, the Gradle classpath resolver `bootstrap`, and the live test harness `smoke`. The packages in `internal/` handle installation, sessions, previews, recording and release metadata.
 - `java/mod/` is the Fabric mod and `java/preview/` the offline renderer. Each is an ordinary Gradle project, `:mod` and `:preview`.
-- The root Gradle build resolves Minecraft for both Java projects, then writes `package.json` and their JARs to `cli/internal/bundle/`. These generated files are ignored. Building `cli/` with `-tags embedded` includes them. `installDist` puts that binary in `build/install/agent-minecraft/bin/`, and `./agent-minecraft` runs it.
+- The root Gradle build resolves Minecraft for both Java projects, then writes `package.json` and their JARs to `cli/internal/bundle/`. These generated files are ignored. From `cli/`, `go build -tags embedded ./cmd/agent-minecraft` includes them. `installDist` puts that binary in `build/install/agent-minecraft/bin/`, and `./agent-minecraft` runs it.
 
 ## Integration tests
 

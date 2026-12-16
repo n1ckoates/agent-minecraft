@@ -1,4 +1,6 @@
-package main
+// Package preview renders offline without a live session. For now it
+// dispatches to the Java renderer on the vanilla classpath.
+package preview
 
 import (
 	"bytes"
@@ -11,7 +13,16 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/n1ckoates/agent-minecraft/cli/internal/minecraft"
 )
+
+// Options supplies what the renderer needs from the CLI.
+type Options struct {
+	Root     string                            // state directory, renderers are cached in Root/.runtime/renderers
+	Renderer []byte                            // the preview JAR, nil outside a Gradle build
+	Vanilla  func() (minecraft.Runtime, error) // resolves the vanilla classpath and client JAR
+}
 
 // Share one immutable renderer per build, including across concurrent npx invocations.
 func rendererPath(root string, data []byte) (string, error) {
@@ -41,20 +52,22 @@ func rendererPath(root string, data []byte) (string, error) {
 	return path, os.Rename(f.Name(), path)
 }
 
-func (s *session) preview(args []string) error {
+// Run prints help or replaces the process with the renderer, which writes the
+// result to stdout. args follow "preview".
+func Run(args []string, opts Options) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || slices.Contains(args, "--help") {
-		fmt.Print(previewHelp)
+		fmt.Print(Help)
 		return nil
 	}
 	java, err := exec.LookPath("java")
 	if err != nil {
 		return fmt.Errorf("preview needs Java on PATH: %w", err)
 	}
-	rt, err := s.runtime(vanilla)
+	rt, err := opts.Vanilla()
 	if err != nil {
 		return err
 	}
-	jar, err := rendererPath(s.root, previewJar)
+	jar, err := rendererPath(opts.Root, opts.Renderer)
 	if err != nil {
 		return err
 	}
@@ -64,7 +77,8 @@ func (s *session) preview(args []string) error {
 	return syscall.Exec(java, append(cmd, args...), os.Environ())
 }
 
-const previewHelp = `agent-minecraft preview • offline Minecraft Java previews
+// Help describes the preview commands.
+const Help = `agent-minecraft preview • offline Minecraft Java previews
   --version                            report tool, Minecraft and Java versions
   world INPUT OUT.png X Y Z YAW PITCH [--feet] [--size 800x500] [--time night|day]
         [--fov 70] [--brightness 0.5] [--fullbright] [--samples 3] [--distance N]
