@@ -18,8 +18,9 @@ import (
 var frameFile = regexp.MustCompile(`^frame-[0-9]+\.png$`)
 
 type step struct {
-	req  request
-	dest string
+	req     request
+	dest    string
+	command string
 }
 
 // parseStep checks CLI syntax and builds the request. The client checks
@@ -49,7 +50,7 @@ func parseStep(a []string) (step, error) {
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return step{}, err
 		}
-		return step{r, path}, nil
+		return step{req: r, dest: path}, nil
 	case "events":
 		switch {
 		case n == 1:
@@ -159,7 +160,7 @@ func parseStep(a []string) (step, error) {
 			r.At = a[1:4]
 		}
 	}
-	return step{r, ""}, nil
+	return step{req: r}, nil
 }
 
 func (st step) publish(dir string, row object) error {
@@ -230,13 +231,29 @@ func parseBatch(args []string, input io.Reader) ([]step, bool, error) {
 		if err != nil {
 			return nil, false, fmt.Errorf("step %d: %w", i+1, err)
 		}
+		st.command = strings.Join(cmd, " ")
+		if st.req.Op == "command" {
+			st.command = "command " + st.req.Text
+		}
 		steps[i] = st
 	}
 	return steps, bail, nil
 }
 
-func (s *Session) batch(args []string, input io.Reader) (object, error) {
+func (s *Session) batch(args []string, input io.Reader) (result object, failure error) {
 	steps, bail, err := parseBatch(args, input)
+	display := append([]string{"batch"}, args...)
+	if err == nil {
+		display = []string{"batch"}
+		if bail {
+			display = append(display, "--bail")
+		}
+		for _, step := range steps {
+			display = append(display, fmt.Sprintf("%q", step.command))
+		}
+	}
+	finish := s.observe(display)
+	defer func() { finish(result, failure) }()
 	if err != nil {
 		return nil, err
 	}
