@@ -177,14 +177,6 @@ agent-minecraft --session guide close
 
 </details>
 
-### Watch live sessions
-
-Run `agent-minecraft dashboard start` and open the printed URL. The dashboard runs in the background on `127.0.0.1:4849`. Use `--port 0` to pick a free port or specify a port. Run `agent-minecraft dashboard stop` to shut it down without affecting clients.
-
-The read-only dashboard discovers clients under the same `AGENT_MINECRAFT_HOME`. Expand a session to watch it more closely or select a session in Activity and expand a command to see its result. Views update up to eight times a second while the page is visible, including during waits and batches. Relaunch older clients to enable streaming.
-
-Anyone with local access to that port can see the game, typed text, commands and results. Keep it local. The last 100 commands received while the dashboard runs stay in memory, with up to 128 KiB of output each. Stopping the dashboard clears that history.
-
 ## Build and asset previews
 
 Render a saved world, structure or asset without launching Minecraft:
