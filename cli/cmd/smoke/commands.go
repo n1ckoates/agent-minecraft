@@ -113,10 +113,10 @@ func (r *runner) call(args ...string) (object, error) {
 	return o, nil
 }
 
-// batch runs in-game steps with --bail and returns each row.
+// batch runs in-game steps, stopping at the first failure, and returns each row.
 func (r *runner) batch(steps ...[]string) ([]object, error) {
 	wire, _ := json.Marshal(steps)
-	res := r.exec(r.ctx, 150*time.Second, string(wire), "batch", "--bail")
+	res := r.exec(r.ctx, 150*time.Second, string(wire), "batch")
 	if res.err != nil && res.code == -1 {
 		return nil, res.err
 	}
@@ -136,6 +136,19 @@ func (r *runner) batch(steps ...[]string) ([]object, error) {
 		return rows, fmt.Errorf("batch returned %d of %d rows", len(rows), len(steps))
 	}
 	return rows, nil
+}
+
+// waitState waits for a condition and snapshots the same tick. Waits only
+// return the tick, cursor and matched fact.
+func (r *runner) waitState(condition ...string) (object, error) {
+	rows, err := r.batch(append([]string{"wait"}, condition...), []string{"snapshot"})
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := num(rows[0], "cursor"); !ok || rows[0]["ok"] != true {
+		return nil, fmt.Errorf("wait %s replied %s", strings.Join(condition, " "), truncate(mustJSON(rows[0]), 200))
+	}
+	return rows[1], nil
 }
 
 // refuse runs a command that must fail with a JSON error containing want.

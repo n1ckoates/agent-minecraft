@@ -30,7 +30,7 @@ import net.minecraft.network.chat.Component;
 final class Access {
     private static final PrivateAccess ACCESS = new PrivateAccess();
 
-    private static final String CHAT = "chat history (snapshot.chat, wait chat)";
+    private static final String CHAT = "chat history (snapshot.chat)";
     private static final String TITLE = "title and action bar (snapshot.title)";
     private static final String SCREEN = "screen text (snapshot.screenText)";
     private static final String BOOK = "books (snapshot.book)";
