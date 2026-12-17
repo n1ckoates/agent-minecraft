@@ -78,16 +78,16 @@ func (r *runner) launch() (string, error) {
 		return "", errors.New("launch reported no client pid")
 	}
 	if state["menu"] != true {
-		return "", fmt.Errorf("launch returned before the title screen: screen=%v", state["screen"])
+		return "", fmt.Errorf("launch returned before the title screen: screen=%v", str(state, "screen", "class"))
 	}
-	if state["windowHidden"] != true {
-		return "", fmt.Errorf("window is not hidden (windowHidden=%v)", state["windowHidden"])
+	if get(state, "window", "hidden") != true {
+		return "", fmt.Errorf("window is not hidden (window.hidden=%v)", get(state, "window", "hidden"))
 	}
 	focus := ""
-	if state["windowFocused"] == true {
+	if get(state, "window", "focused") == true {
 		focus = ", focused"
 	}
-	return fmt.Sprintf("pid %d, screen %v, hidden%s", r.gamePID, state["screen"], focus), nil
+	return fmt.Sprintf("pid %d, screen %v, hidden%s", r.gamePID, str(state, "screen", "class"), focus), nil
 }
 
 func (r *runner) logTail(n int) string {

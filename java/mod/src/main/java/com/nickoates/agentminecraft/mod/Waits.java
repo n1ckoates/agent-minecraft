@@ -79,7 +79,7 @@ final class Waits {
 
     private static boolean pack(Minecraft mc) {
         if (mc.getConnection() == null || mc.gui.overlay() != null) return false;
-        var server = WorldView.packs(mc).get("server");
+        var server = WorldView.serverPacks(mc);
         if (!server.isJsonObject()) return false;
         var entries = server.getAsJsonObject().getAsJsonArray("entries");
         boolean found = false;

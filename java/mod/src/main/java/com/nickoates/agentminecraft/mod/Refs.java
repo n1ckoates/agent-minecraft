@@ -44,11 +44,11 @@ public final class Refs {
 
     private static final Map<UUID, Integer> entityRefs = new HashMap<>();
     private static final Map<Integer, UUID> entities = new HashMap<>();
-    private static final Map<String, Integer> blockRefs = new HashMap<>();
+    private static final Map<Place, Integer> blockRefs = new HashMap<>();
     private static final Map<Integer, Place> blocks = new HashMap<>();
 
     // Widget and container slot refs belong to one screen. Numbers keep counting across screens.
-    private static Object screen;
+    private static Object screen, connection;
     private static final IdentityHashMap<Object, Integer> widgetRefs = new IdentityHashMap<>();
     private static final Map<Integer, AbstractWidget> widgets = new HashMap<>();
     private static final IdentityHashMap<Object, Integer> slotRefs = new IdentityHashMap<>();
@@ -66,12 +66,12 @@ public final class Refs {
         String dimension = dimension(mc);
         if (dimension == null) throw new IllegalStateException("No world");
         BlockPos key = pos.immutable();
-        String id = dimension + " " + key.asLong();
+        Place id = new Place(dimension, key);
         Integer n = blockRefs.get(id);
         if (n == null) {
             n = nextBlock++;
             blockRefs.put(id, n);
-            blocks.put(n, new Place(dimension, key));
+            blocks.put(n, id);
         }
         return "@b" + n;
     }
@@ -84,7 +84,8 @@ public final class Refs {
      */
     public static BlockPos block(Minecraft mc, String ref) {
         Place place = blocks.get(number(ref, 'b'));
-        if (place == null) throw unknown(ref);
+        if (place == null)
+            throw nextBlock > number(ref, 'b') ? stale(ref, "the connection closed") : unknown(ref);
         if (!place.dimension().equals(dimension(mc)))
             throw stale(ref, "it names a block in " + place.dimension());
         return place.pos();
@@ -111,7 +112,10 @@ public final class Refs {
      */
     public static Entity entity(Minecraft mc, String ref) {
         UUID uuid = entities.get(number(ref, 'e'));
-        if (uuid == null) throw unknown(ref);
+        if (uuid == null)
+            throw nextEntity > number(ref, 'e')
+                    ? stale(ref, "the connection closed")
+                    : unknown(ref);
         Entity entity = mc.level == null ? null : mc.level.getEntity(uuid);
         if (entity == null || entity.isRemoved())
             throw stale(ref, "the client no longer tracks the entity");
@@ -234,7 +238,14 @@ public final class Refs {
 
     /** Drops widget and container slot refs when the screen changes. */
     @SuppressWarnings("ReferenceEquality") // Screens compare by identity.
-    private static void sync(Minecraft mc) {
+    static void sync(Minecraft mc) {
+        if (connection != mc.getConnection()) {
+            connection = mc.getConnection();
+            entityRefs.clear();
+            entities.clear();
+            blockRefs.clear();
+            blocks.clear();
+        }
         Screen current = mc.gui.screen();
         if (current == screen) return;
         screen = current;

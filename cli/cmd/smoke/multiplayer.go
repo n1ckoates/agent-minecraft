@@ -340,8 +340,12 @@ func (r *runner) inventory() (string, error) {
 			target, item = s, str(s, "item")
 		}
 	}
-	if shown < 36 {
-		return "", fmt.Errorf("%s shows bounds for %d player slots, want at least 36", screen, shown)
+	minimum := 36
+	if screen == "CreativeModeInventoryScreen" {
+		minimum = 9 // Only the hotbar is visible on the default creative tab.
+	}
+	if shown < minimum {
+		return "", fmt.Errorf("%s shows bounds for %d player slots, want at least %d", screen, shown, minimum)
 	}
 	gw, _ := num(open, "pointer", "guiWidth")
 	gh, _ := num(open, "pointer", "guiHeight")
@@ -375,15 +379,15 @@ func (r *runner) inventory() (string, error) {
 		return "", warnf("%s has no occupied player slots; pointer moved to %s,%s", screen, X, Y)
 	}
 	// Check local click handling immediately, before a server that locks the
-	// inventory can undo the move. Return the item in the same client tick.
+	// inventory can undo the move. Space clicks to avoid a double-click.
 	rows, err = r.batch([]string{"mouse", "click", "left", X, Y}, []string{"snapshot"},
-		[]string{"mouse", "click", "left", X, Y}, []string{"wait", "ticks", "4"}, []string{"snapshot"})
+		[]string{"wait", "ticks", "6"}, []string{"mouse", "click", "left", X, Y}, []string{"wait", "ticks", "4"}, []string{"snapshot"})
 	if err != nil {
 		return "", err
 	}
 	picked := str(rows[1], "screen", "carried", "item")
-	if after := get(rows[4], "screen", "carried"); after != nil {
-		return "", fmt.Errorf("second click left %v on the cursor", str(rows[4], "screen", "carried", "item"))
+	if after := get(rows[5], "screen", "carried"); after != nil {
+		return "", fmt.Errorf("second click left %v on the cursor", str(rows[5], "screen", "carried", "item"))
 	}
 	if picked != item {
 		return "", fmt.Errorf("%s: click on %s carried %q", screen, item, picked)

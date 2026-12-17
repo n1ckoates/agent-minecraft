@@ -39,7 +39,7 @@ final class Inspect {
     /** One block with its ref first. Without a world the status explains why there is no ref. */
     static JsonObject block(Minecraft mc, int x, int y, int z) {
         JsonObject block = WorldView.block(mc, x, y, z);
-        if (mc.level == null) return block;
+        if (!block.has("id")) return block;
         JsonObject out = new JsonObject();
         out.addProperty("ref", Refs.block(mc, new BlockPos(x, y, z)));
         block.entrySet().forEach(e -> out.add(e.getKey(), e.getValue()));
