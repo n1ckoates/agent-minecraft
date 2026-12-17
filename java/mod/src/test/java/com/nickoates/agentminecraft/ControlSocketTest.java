@@ -76,17 +76,17 @@ class ControlSocketTest {
                 "{\"command\":\"wait chat hello --new\"}",
                 send(
                         socket,
-                        "{\"v\":2,\"op\":\"wait\",\"condition\":\"chat\","
+                        "{\"v\":3,\"op\":\"wait\",\"condition\":\"chat\","
                                 + "\"value\":\"hello\",\"new\":true}"));
         assertEquals(
                 "{\"error\":\"java.lang.IllegalArgumentException: Expected 1 to 9\"}",
-                send(socket, "{\"v\":2,\"op\":\"slot\",\"slot\":\"10\"}"));
+                send(socket, "{\"v\":3,\"op\":\"slot\",\"slot\":\"10\"}"));
         assertEquals(
                 "{\"error\":\"java.lang.IllegalArgumentException: Expected a typed request\"}",
                 send(socket, "[\"snapshot\"]"));
         assertTrue(send(socket, "not json").startsWith("{\"error\":"));
         // The connection still serves requests after failures.
-        assertEquals("{\"command\":\"snapshot\"}", send(socket, "{\"v\":2,\"op\":\"snapshot\"}"));
+        assertEquals("{\"command\":\"snapshot\"}", send(socket, "{\"v\":3,\"op\":\"snapshot\"}"));
         // Typed clients never advertise a request format.
         try (var files = Files.list(dir)) {
             assertEquals(java.util.List.of(socket), files.toList());
@@ -99,7 +99,7 @@ class ControlSocketTest {
         var control = new ControlSocket(queue, Duration.ofMillis(50), Duration.ofMillis(100));
         assertEquals(
                 "{\"error\":\"java.util.concurrent.TimeoutException\"}",
-                control.reply("{\"v\":2,\"op\":\"wait\",\"condition\":\"ticks\",\"ticks\":\"5\"}"));
+                control.reply("{\"v\":3,\"op\":\"wait\",\"condition\":\"ticks\",\"ticks\":\"5\"}"));
         assertTrue(queue.isEmpty());
     }
 
@@ -116,7 +116,7 @@ class ControlSocketTest {
                         taken.completeExceptionally(e);
                     }
                 });
-        String reply = control.reply("{\"v\":2,\"op\":\"batch\",\"steps\":[{\"op\":\"use\"}]}");
+        String reply = control.reply("{\"v\":3,\"op\":\"batch\",\"steps\":[{\"op\":\"use\"}]}");
         assertEquals("{\"error\":\"java.util.concurrent.TimeoutException\"}", reply);
         Request r = taken.get(1, TimeUnit.SECONDS);
         assertInstanceOf(Batch.class, r.command());

@@ -58,7 +58,7 @@ agent-minecraft screenshot world.png
 agent-minecraft close
 ```
 
-`snapshot` returns JSON with the player’s position, inventory and nearby entities. Open `world.png` to see the player’s view.
+`snapshot` returns compact JSON with the player’s status, inventory, nearby entities and crosshair target. Refs such as `@e1` name what you can inspect. Open `world.png` to see the player’s view.
 
 Live sessions require a graphical desktop. The window is hidden by default. Use `agent-minecraft launch --headed` to watch.
 
@@ -75,9 +75,9 @@ Run `agent-minecraft [--session NAME] COMMAND`. Use `launch --foreground` in a p
 | `sessions`                                                                    | List running clients and their logs.                                                                                                              |
 | `connect localhost[:PORT]`                                                    | Join from the title screen and wait for player control. Default port 25565.                                                                       |
 | `disconnect`, `reconnect`                                                     | Return to the title screen, or rejoin the last address in this client. Disconnect first to switch servers.                                        |
-| `snapshot`                                                                    | Read the current client state, including GUI, world, player, hotbar, equipment, nearby entities, effects, title, action bar and chat.             |
-| `events [--since CURSOR]`, `events clear`                                     | Read recent events or clear their history.                                                                                                        |
-| `block X Y Z`                                                                 | Read the client block state at integer coordinates. Unloaded positions have a status and no block ID.                                             |
+| `snapshot`                                                                    | Read compact client state: player, inventory, screen, entities, target, HUD and packs. Refs name entities, blocks, widgets and slots.             |
+| `events [--since CURSOR]`, `events clear`                                     | Read recent chat, sound, entity, world and pack events, or clear their history.                                                                   |
+| `inspect @REF`, `inspect X Y Z`                                               | Show details behind a ref, such as an item tooltip, or a client block by position. Unloaded blocks have a status and no ID.                       |
 | `wait menu`, `wait ready`                                                     | Wait for the title screen or active play without a blocking overlay.                                                                              |
 | `wait item ID`, `wait effect ID`                                              | Match a hotbar item or model ID, or a post effect in the last frame.                                                                              |
 | `wait world ID`, `wait screen CLASS`                                          | Match the dimension ID or a screen's simple class name.                                                                                           |
@@ -90,8 +90,8 @@ Run `agent-minecraft [--session NAME] COMMAND`. Use `launch --foreground` in a p
 | `wait ticks N`                                                                | Wait 1–400 client ticks. State waits check each client tick for up to 60 seconds and return the matching snapshot.                                |
 | `command 'example start'`                                                     | Send a server command. A leading slash is optional. Normal permission checks apply.                                                               |
 | `look YAW PITCH`                                                              | Set absolute angles in degrees. Yaw 0 faces south, 180 north, positive pitch looks down.                                                          |
-| `look-at X Y Z`, `look-at entity ID`                                          | Aim at an exact point or the centre of an entity by network ID or UUID. For a block centre, add 0.5 to each coordinate.                           |
-| `slot N`                                                                      | Select hotbar slot 1–9. Empty slots are omitted from snapshots.                                                                                   |
+| `look-at X Y Z`, `look-at entity ID`                                          | Aim at an exact point or the centre of an entity by network ID or UUID from `inspect @eN`. For a block centre, add 0.5 to each coordinate.        |
+| `slot N`                                                                      | Select hotbar slot 1–9. Snapshots name the hotbar `@s1` to `@s9` and omit empty slots.                                                            |
 | `batch [--bail] "step" ...`                                                   | Execute a sequence in the game. Accepts JSON on stdin when steps are omitted.                                                                     |
 | `keydown KEY`, `keyup KEY`                                                    | Hold or release a binding such as forward, back, jump, sprint, sneak, tab, use or attack. Use `keyup all` to release all held controls.           |
 | `move DIRECTION N`                                                            | Hold forward, back, left, right or jump for 1–400 ticks. Momentum can carry the player farther.                                                   |
@@ -152,7 +152,7 @@ Give each player a unique session and player name. Both clients can join the sam
 <details>
 <summary>Compare two players’ perspectives</summary>
 
-This example uses `jq` to find each player’s entity ID. Start with a local server where the two players spawn within sight of each other.
+This example uses `jq` to find each player’s entity UUID. Start with a local server where the two players spawn within sight of each other.
 
 ```sh
 agent-minecraft --session scout launch --player Scout
@@ -161,9 +161,11 @@ agent-minecraft --session scout connect 127.0.0.1:25565
 agent-minecraft --session guide connect 127.0.0.1:25565
 
 guide=$(agent-minecraft --session scout wait entity minecraft:player |
-  jq -r '.nearbyEntities[] | select(.profile.name == "Guide") | .id')
+  jq -r '.entities[] | select(.name == "Guide") | .ref')
+guide=$(agent-minecraft --session scout inspect "$guide" | jq -r .uuid)
 scout=$(agent-minecraft --session guide wait entity minecraft:player |
-  jq -r '.nearbyEntities[] | select(.profile.name == "Scout") | .id')
+  jq -r '.entities[] | select(.name == "Scout") | .ref')
+scout=$(agent-minecraft --session guide inspect "$scout" | jq -r .uuid)
 agent-minecraft --session scout look-at entity "$guide"
 agent-minecraft --session guide look-at entity "$scout"
 

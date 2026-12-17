@@ -24,17 +24,18 @@ const help = `agent-minecraft [--session NAME] COMMAND
   sessions                             list running clients
   connect 127.0.0.1[:PORT]             join trusted local server, accept its packs
   disconnect | reconnect | close       return to menu, rejoin, or quit
-  snapshot                             read client state, HUD, target, tab and entities
-  events [--since CURSOR] | events clear
-  block X Y Z                          inspect a loaded block in the client
+  snapshot                             compact state, refs @e entity @b block @w widget @s slot
+  inspect @REF | inspect X Y Z         details behind a ref, or a client block by position
+  events [--since CURSOR]              chat, sound, entity and world events since a cursor
+  events clear                         clear the event history
   wait menu | ready | pack | ticks N   wait for startup, play, pack load or 1–400 ticks
   wait item ID | world ID | screen CLASS
   wait entity TYPE | effect ID         append --gone to wait for removal
   wait chat TEXT | sound ID            append --new or --since CURSOR for fresh events
   wait block X Y Z ID | position X Y Z [--radius N]
   command 'example args'               send a server command
-  look YAW PITCH | look-at X Y Z | look-at entity ID
-  slot 1-9 | use | attack              select slot, right-click, left-click
+  look YAW PITCH | look-at X Y Z | look-at entity ID   ID or UUID from inspect @eN
+  slot 1-9 | use | attack              select hotbar slot @s1–@s9, right-click, left-click
   move DIRECTION N                     hold movement for 1–400 ticks
   keydown KEY | keyup KEY | keyup all  hold or release a binding
   press KEY                            tap a key

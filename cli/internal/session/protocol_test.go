@@ -106,7 +106,7 @@ func TestRequestsAreTyped(t *testing.T) {
 	if err != nil || reply["ok"] != true {
 		t.Fatal(reply, err)
 	}
-	if got, want := <-lines, `{"v":2,"op":"slot","slot":"3"}`; got != want {
+	if got, want := <-lines, `{"v":3,"op":"slot","slot":"3"}`; got != want {
 		t.Errorf("sent %s, want %s", got, want)
 	}
 	entries, err := os.ReadDir(s.dir)
@@ -126,7 +126,7 @@ func TestStructuredBatchReachesTheClient(t *testing.T) {
 	if err := json.Unmarshal([]byte(<-lines), &sent); err != nil {
 		t.Fatal(err)
 	}
-	want := request{V: 2, Op: "batch", Steps: []request{
+	want := request{V: 3, Op: "batch", Steps: []request{
 		{Op: "wait", Condition: "chat", Value: "hello there", New: true},
 		{Op: "slot", Slot: "10"},
 	}}

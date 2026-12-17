@@ -10,7 +10,9 @@
   {"cli": ["events"], "request": {"op": "events"}, "command": "events"},
   {"cli": ["events", "clear"], "request": {"op": "events", "clear": true}, "command": "events"},
   {"cli": ["events", "--since", "12"], "request": {"op": "events", "since": "12"}, "command": "events"},
-  {"cli": ["block", "1", "-2", "3"], "request": {"op": "block", "at": ["1", "-2", "3"]}, "command": "block 1 -2 3"},
+  {"cli": ["inspect", "1", "-2", "3"], "request": {"op": "inspect", "at": ["1", "-2", "3"]}, "command": "inspect 1 -2 3"},
+  {"cli": ["inspect", "@e3"], "request": {"op": "inspect", "ref": "@e3"}, "command": "inspect @e3"},
+  {"cli": ["inspect", "@s41"], "request": {"op": "inspect", "ref": "@s41"}, "command": "inspect @s41"},
   {"cli": ["wait", "menu"], "request": {"op": "wait", "condition": "menu"}, "command": "wait menu"},
   {"cli": ["wait", "ticks", "15"], "request": {"op": "wait", "condition": "ticks", "ticks": "15"}, "command": "wait ticks 15"},
   {"cli": ["wait", "screen", "TitleScreen"], "request": {"op": "wait", "condition": "screen", "value": "TitleScreen"}, "command": "wait screen TitleScreen"},
@@ -34,8 +36,8 @@
   {"cli": ["type", "hello", "world"], "request": {"op": "type", "text": "hello world"}, "command": "type hello world"},
   {"cli": ["mouse", "click", "left", "10", "20", "--px"], "request": {"op": "mouse", "args": ["click", "left", "10", "20", "--px"]}, "command": "mouse click left 10 20 --px"},
   {
-    "cli": ["batch", "--bail", "slot 2", "wait chat first round --new", "screenshot shot.png"],
-    "request": {"op": "batch", "bail": true, "steps": [{"op": "slot", "slot": "2"}, {"op": "wait", "condition": "chat", "value": "first round", "new": true}, {"op": "screenshot"}]},
+    "cli": ["batch", "--bail", "slot 2", "wait chat first round --new", "inspect @b1", "screenshot shot.png"],
+    "request": {"op": "batch", "bail": true, "steps": [{"op": "slot", "slot": "2"}, {"op": "wait", "condition": "chat", "value": "first round", "new": true}, {"op": "inspect", "ref": "@b1"}, {"op": "screenshot"}]},
     "command": "batch"
   }
 ]

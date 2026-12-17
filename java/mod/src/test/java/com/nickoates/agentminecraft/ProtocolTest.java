@@ -44,7 +44,7 @@ class ProtocolTest {
                                 new LookAtEntity("42"))),
                 Protocol.parse(
                         """
-                        {"v":2,"op":"batch","bail":true,"steps":[
+                        {"v":3,"op":"batch","bail":true,"steps":[
                           {"op":"wait","condition":"chat","value":"first round","new":true},
                           {"op":"wait","condition":"sound","value":"demo:toast","since":"7"},
                           {"op":"wait","condition":"position","at":["0.5","64","0.5"]},
@@ -53,9 +53,9 @@ class ProtocolTest {
                         """));
         assertEquals(
                 new StartRecording("/tmp/a.mp4", 30, false),
-                parse("{'v':2,'op':'record','action':'start','path':'/tmp/a.mp4','fps':'30'}"));
-        assertEquals(new Events(-1, true), parse("{'v':2,'op':'events','clear':true}"));
-        assertEquals(new Events(12, false), parse("{'v':2,'op':'events','since':'12'}"));
+                parse("{'v':3,'op':'record','action':'start','path':'/tmp/a.mp4','fps':'30'}"));
+        assertEquals(new Events(-1, true), parse("{'v':3,'op':'events','clear':true}"));
+        assertEquals(new Events(12, false), parse("{'v':3,'op':'events','since':'12'}"));
         assertEquals(
                 "wait chat hi --since 4", Protocol.describe(new WaitEvent("chat", "hi", 4L, true)));
     }
@@ -63,35 +63,44 @@ class ProtocolTest {
     @Test
     void gameRulesFailWithTheClientMessages() {
         String[][] cases = {
-            {"IllegalArgumentException: Expected 1 to 9", "{'v':2,'op':'slot','slot':'10'}"},
+            {"IllegalArgumentException: Expected 1 to 9", "{'v':3,'op':'slot','slot':'10'}"},
             {
                 "IllegalArgumentException: Expected 1 to 400",
-                "{'v':2,'op':'wait','condition':'ticks','ticks':'401'}"
+                "{'v':3,'op':'wait','condition':'ticks','ticks':'401'}"
             },
-            {"IllegalArgumentException: Expected 1 to 65535", "{'v':2,'op':'connect','port':'0'}"},
+            {"IllegalArgumentException: Expected 1 to 65535", "{'v':3,'op':'connect','port':'0'}"},
             {
                 "IllegalArgumentException: Expected finite yaw and pitch in [-90,90]",
-                "{'v':2,'op':'look','yaw':'0','pitch':'91'}"
+                "{'v':3,'op':'look','yaw':'0','pitch':'91'}"
             },
             {
                 "IllegalArgumentException: Expected look-at X Y Z or look-at entity ID",
-                "{'v':2,'op':'look-at','at':['1','NaN','3']}"
+                "{'v':3,'op':'look-at','at':['1','NaN','3']}"
             },
             {
                 "IllegalArgumentException: Negative radius",
-                "{'v':2,'op':'wait','condition':'position','at':['0','0','0'],'radius':'-1'}"
+                "{'v':3,'op':'wait','condition':'position','at':['0','0','0'],'radius':'-1'}"
             },
             {
                 "IllegalArgumentException: Negative event cursor",
-                "{'v':2,'op':'events','since':'-1'}"
+                "{'v':3,'op':'events','since':'-1'}"
             },
-            {"NumberFormatException: For input string: \"x\"", "{'v':2,'op':'slot','slot':'x'}"},
-            {"IllegalArgumentException: Unknown action", "{'v':2,'op':'fly'}"},
+            {"NumberFormatException: For input string: \"x\"", "{'v':3,'op':'slot','slot':'x'}"},
+            {"IllegalArgumentException: Unknown action", "{'v':3,'op':'fly'}"},
+            {
+                "IllegalArgumentException: Expected a ref such as @e1, @b1, @w1 or @s1: @x1",
+                "{'v':3,'op':'inspect','ref':'@x1'}"
+            },
+            {
+                "IllegalArgumentException: Expected a ref such as @e1, @b1, @w1 or @s1: @s0",
+                "{'v':3,'op':'inspect','ref':'@s0'}"
+            },
+            {"IllegalArgumentException: Expected X Y Z", "{'v':3,'op':'inspect'}"},
             {
                 "IllegalArgumentException: Unknown wait condition: rain",
-                "{'v':2,'op':'wait','condition':'rain'}"
+                "{'v':3,'op':'wait','condition':'rain'}"
             },
-            {"IllegalArgumentException: Unsupported protocol version 3", "{'v':3,'op':'use'}"},
+            {"IllegalArgumentException: Unsupported protocol version 2", "{'v':2,'op':'use'}"},
             {"IllegalArgumentException: Unsupported protocol version 0", "{'op':'use'}"},
             {"IllegalArgumentException: Expected a typed request", "['slot','3']"},
         };
@@ -105,7 +114,7 @@ class ProtocolTest {
     @Test
     void invalidBatchStepsFailInPlace() {
         String line =
-                "{'v':2,'op':'batch','steps':[{'op':'use'},{'op':'slot','slot':'0'},"
+                "{'v':3,'op':'batch','steps':[{'op':'use'},{'op':'slot','slot':'0'},"
                         + "{'op':'batch','steps':[]},['use']]}";
         var batch = assertInstanceOf(Batch.class, parse(line));
         assertFalse(batch.bail());

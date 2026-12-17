@@ -9,7 +9,7 @@ import java.util.*;
  */
 public final class Protocol {
     /** The typed request version. Requests carry it as {@code v}. */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
 
     private Protocol() {}
 
@@ -34,7 +34,11 @@ public final class Protocol {
     /** {@code since} is -1 for the whole history. */
     public record Events(long since, boolean clear) implements Command {}
 
-    public record Block(int x, int y, int z) implements Command {}
+    /** Details of the block at integer coordinates. */
+    public record InspectBlock(int x, int y, int z) implements Command {}
+
+    /** Details behind a ref such as {@code @e1}, {@code @b1}, {@code @w1} or {@code @s1}. */
+    public record InspectRef(String ref) implements Command {}
 
     public record WaitTicks(int ticks) implements Command {}
 
@@ -121,9 +125,16 @@ public final class Protocol {
                     };
             case "events" ->
                     new Events(o.has("since") ? cursor(text(o, "since")) : -1, flag(o, "clear"));
-            case "block" -> {
-                int[] p = blockPosition(o);
-                yield new Block(p[0], p[1], p[2]);
+            case "inspect" -> {
+                if (!o.has("ref")) {
+                    int[] p = blockPosition(o);
+                    yield new InspectBlock(p[0], p[1], p[2]);
+                }
+                String ref = text(o, "ref");
+                if (!ref.matches("@[ebws][1-9][0-9]{0,8}"))
+                    throw new IllegalArgumentException(
+                            "Expected a ref such as @e1, @b1, @w1 or @s1: " + ref);
+                yield new InspectRef(ref);
             }
             case "wait" -> waitFor(o);
             case "keydown" -> new KeyDown(text(o, "key"));
@@ -218,7 +229,8 @@ public final class Protocol {
             case StopRecording c -> "record stop";
             case Screenshot c -> "screenshot";
             case Events c -> "events";
-            case Block c -> words("block", c.x(), c.y(), c.z());
+            case InspectBlock c -> words("inspect", c.x(), c.y(), c.z());
+            case InspectRef c -> words("inspect", c.ref());
             case WaitTicks c -> words("wait ticks", c.ticks());
             case WaitFor c -> words("wait", c.condition(), c.value(), c.gone() ? "--gone" : "");
             case WaitBlock c -> words("wait block", c.x(), c.y(), c.z(), c.id());

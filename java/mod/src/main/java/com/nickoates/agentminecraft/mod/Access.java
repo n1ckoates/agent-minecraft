@@ -4,9 +4,11 @@ import com.google.common.hash.HashCode;
 import com.nickoates.agentminecraft.PrivateAccess;
 import com.nickoates.agentminecraft.PrivateAccess.Member;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.Hud;
+import net.minecraft.client.gui.components.BossHealthOverlay;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.components.PlayerTabOverlay;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -20,6 +22,7 @@ import net.minecraft.client.resources.server.DownloadedPackSource;
 import net.minecraft.client.resources.server.ServerPackManager;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemCooldowns;
 
 /**
  * Every private game member the mod reads. Vanilla has no getters for these. The client ships
@@ -30,11 +33,13 @@ import net.minecraft.network.chat.Component;
 final class Access {
     private static final PrivateAccess ACCESS = new PrivateAccess();
 
-    private static final String CHAT = "chat history (snapshot.chat, wait chat)";
-    private static final String TITLE = "title and action bar (snapshot.title)";
-    private static final String SCREEN = "screen text (snapshot.screenText)";
-    private static final String BOOK = "books (snapshot.book)";
-    private static final String TAB = "TAB list (snapshot.tabList)";
+    private static final String CHAT = "chat history (wait chat)";
+    private static final String TITLE = "title and action bar (snapshot.hud)";
+    private static final String BOSS = "boss bars (snapshot.hud.bossBars)";
+    private static final String SCREEN = "screen text and widgets (snapshot.screen)";
+    private static final String BOOK = "books (snapshot.screen.book)";
+    private static final String TAB = "TAB list (snapshot.hud.tab)";
+    private static final String COOLDOWN = "item cooldowns (snapshot.player.cooldowns)";
     private static final String PACKS = "server packs (snapshot.packs.server, wait pack, ready)";
 
     static final Member CHAT_MESSAGES =
@@ -47,6 +52,20 @@ final class Access {
             ACCESS.field(TITLE, Hud.class, "overlayMessageString", Component.class);
     static final Member ACTION_BAR_TIME =
             ACCESS.field(TITLE, Hud.class, "overlayMessageTime", int.class);
+
+    static final Member BOSS_EVENTS =
+            ACCESS.field(BOSS, BossHealthOverlay.class, "events", Map.class);
+
+    static final Member COOLDOWNS =
+            ACCESS.field(COOLDOWN, ItemCooldowns.class, "cooldowns", Map.class);
+    static final Member COOLDOWN_TICK =
+            ACCESS.field(COOLDOWN, ItemCooldowns.class, "tickCount", int.class);
+    static final Member COOLDOWN_END =
+            ACCESS.field(
+                    COOLDOWN,
+                    ACCESS.nested(COOLDOWN, ItemCooldowns.class, "CooldownInstance"),
+                    "endTime",
+                    int.class);
 
     static final Member RENDERABLES = ACCESS.field(SCREEN, Screen.class, "renderables", List.class);
     static final Member DISCONNECT_DETAILS =

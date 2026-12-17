@@ -9,8 +9,8 @@ import (
 )
 
 // protocolVersion is the typed request format. Clients from earlier releases
-// only accept positional arrays, so close them before upgrading.
-const protocolVersion = 2
+// reject it, so close them before upgrading.
+const protocolVersion = 3
 
 // request is one command for the client. The CLI checks syntax and joins
 // text. Numbers stay as typed, because the client checks them against game
@@ -29,6 +29,7 @@ type request struct {
 	Pitch        string    `json:"pitch,omitempty"`
 	At           []string  `json:"at,omitempty"`
 	Entity       string    `json:"entity,omitempty"`
+	Ref          string    `json:"ref,omitempty"`
 	Radius       string    `json:"radius,omitempty"`
 	Since        string    `json:"since,omitempty"`
 	New          bool      `json:"new,omitempty"`

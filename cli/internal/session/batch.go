@@ -114,6 +114,15 @@ func parseStep(a []string) (step, error) {
 		default:
 			return step{}, invalid
 		}
+	case "inspect":
+		switch {
+		case n == 2 && strings.HasPrefix(a[1], "@"):
+			r.Ref = a[1]
+		case n == 4:
+			r.At = a[1:4]
+		default:
+			return step{}, invalid
+		}
 	case "look-at":
 		switch {
 		case n == 4 && a[1] != "entity":
@@ -144,7 +153,7 @@ func parseStep(a []string) (step, error) {
 		}
 		r.Args = a[1:]
 	default:
-		counts := map[string]int{"snapshot": 1, "attack": 1, "use": 1, "slot": 2, "press": 2, "keydown": 2, "keyup": 2, "look": 3, "block": 4}
+		counts := map[string]int{"snapshot": 1, "attack": 1, "use": 1, "slot": 2, "press": 2, "keydown": 2, "keyup": 2, "look": 3}
 		if counts[a[0]] != n {
 			return step{}, invalid
 		}
@@ -155,8 +164,6 @@ func parseStep(a []string) (step, error) {
 			r.Key = a[1]
 		case "look":
 			r.Yaw, r.Pitch = a[1], a[2]
-		case "block":
-			r.At = a[1:4]
 		}
 	}
 	return step{r, ""}, nil

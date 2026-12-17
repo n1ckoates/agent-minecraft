@@ -66,7 +66,7 @@ final class Waits {
             }
             case "effect" -> {
                 if (mc.level == null) return false;
-                state.add("effects", Snapshot.effects(mc));
+                state.add("effects", Snapshot.postEffects(mc));
             }
             case "entity" -> {
                 if (mc.level == null) return false;

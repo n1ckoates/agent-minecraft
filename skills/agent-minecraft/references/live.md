@@ -1,6 +1,6 @@
 # Live client checks
 
-Clients render with their windows hidden by default. Add `--headed` at launch when the user wants to watch. The `--foreground` flag controls process lifetime independently. Snapshots report `windowHidden` and `windowFocused`.
+Clients render with their windows hidden by default. Add `--headed` at launch when the user wants to watch. The `--foreground` flag controls process lifetime independently. Snapshots report `window.hidden` and `window.focused`.
 
 ## Prepare
 
@@ -30,14 +30,22 @@ agent-minecraft --session scout screenshot build/scout.png
 - `connect` waits for player control. Plugins may still be loading. Wait for a project signal such as `wait item example:camera`, `wait effect example:finder` or `wait chat 'Welcome'`. For a server pack also use `wait pack`. Recover using `reconnect`, or `disconnect` before switching servers.
 - `slot 1` selects the first hotbar slot. `use` right-clicks, `attack` left-clicks, and `command 'example start'` sends a slash command with the player's permissions. Confirm the outcome separately. Acknowledgement only means the client attempted the action.
 - To catch a short effect, use `batch --bail "use" "wait ticks 15" "screenshot build/shot.png"`. Tune the delay for the effect. Separate CLI calls cannot guarantee tick spacing. For a server-driven event, start a wait on each client before triggering it.
-- Inspect PNGs with an image viewer. For multiplayer, compare snapshots from different sessions and check entity profiles and equipment. A tracked entity can be behind a wall. The `visible` field checks line of sight and invisibility, ignoring camera direction.
+- Inspect PNGs with an image viewer. For multiplayer, compare snapshots from different sessions and `inspect` entity refs for profiles and equipment. A tracked entity can be behind a wall. The `visible` field checks line of sight and invisibility, ignoring camera direction.
 - A failed wait or absent field deserves a snapshot, screenshot and session log check. Check `entitiesOmitted` before claiming an entity never arrived. Report the actions taken, specific observations, and what remains unverified.
 
 ## Inspect and interact
 
-- Read `camera`, `crosshair`, `tabList.entries`, `inventory`, `packs`, `screenText`, `container` and `book` from `snapshot`. Use `jq` to select fields. Check `inFrustum` and projected `screen` coordinates, then verify pixels.
-- Use `block X Y Z` for the loaded state. Try `wait block 10 64 2 minecraft:stone`, `wait position 10 65 2 --radius 1`, `wait entity minecraft:mannequin` or `wait effect demo:flash --gone`. Aim using `look-at entity ID` or `look-at X Y Z`. Allow a frame or two before clicking.
-- Use `press inventory`, `wait screen InventoryScreen`, `mouse click left X Y`, `type TEXT` and `press Escape` for in-game GUIs. Read GUI coordinates from `screenText.widgets`, or add `--px` for screenshot coordinates. Use `keydown tab` for sustained inputs.
+`snapshot` is compact. Each fact has one place, sections are null when unavailable and optional fields are omitted at their defaults. Use `jq` to select fields.
+
+- `player` holds name, `mode`, position, angles, `grounded`, `selected` hotbar slot, health, food, saturation, armor, `xp`, status `effects` (one-based `level`, remaining `ticks`) and item `cooldowns`. `world` holds `dimension`, `biome`, `weather` and `time` of day.
+- `inventory` lists occupied player slots by ref: `@s1`–`@s9` hotbar, `@s10`–`@s36` backpack, `@s37`–`@s40` feet to head, `@s41` offhand. A `count` of 1 and default names and models are omitted.
+- `screen` is the open GUI: `class`, title, text such as `disconnectReason`, `book` or `sign`, `widgets` with `@w` refs and bounds `x y w h`, container `slots` with `@s` refs, items and bounds, and the `carried` stack. Player slots the screen shows gain bounds in `inventory`, including empty ones.
+- `entities` lists the nearest 64 tracked entities with `@e` refs, `type`, `name`, `distance`, `visible` and, when framed, normalised `screen` coordinates. Check `entitiesOmitted`. `target` is the crosshair block (`@b` ref, ID, position and face) or entity ref.
+- `hud` holds title, subtitle, action bar, `bossBars`, the scoreboard `sidebar` and the `tab` list. `camera` holds perspective, FOV and `postEffects`. Chat is in `events`, not the snapshot.
+- `inspect @REF` gives the detail behind a ref: item tooltips, lore, durability and profiles for slots, identity, UUID, equipment, health and visibility for entities, state and light for blocks, and bounds and state for widgets. `inspect X Y Z` reads any loaded client block and returns its ref.
+- Refs last for the session. A slot or widget ref belongs to its screen. A stale ref fails with `Stale ref`, so take a new snapshot rather than retrying.
+- Try `wait block 10 64 2 minecraft:stone`, `wait position 10 65 2 --radius 1`, `wait entity minecraft:mannequin` or `wait effect demo:flash --gone`. Aim using `look-at X Y Z` or `look-at entity UUID` from `inspect @eN`. Allow a frame or two before clicking.
+- Use `press inventory`, `wait screen InventoryScreen`, `mouse click left X Y`, `type TEXT` and `press Escape` for in-game GUIs. Click the centre of a widget or slot's bounds, or add `--px` for screenshot coordinates. Use `keydown tab` for sustained inputs.
 - Use one event stream per session. Inspect `dropped` for gaps. Sound events are playback requests, including on muted clients. Entity and effect changes are sampled each tick. The cursor resets on relaunch.
 
 ```sh

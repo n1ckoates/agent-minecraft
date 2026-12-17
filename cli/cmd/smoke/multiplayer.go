@@ -28,8 +28,13 @@ func (r *runner) play() {
 		if state, err = r.call("wait", "ready"); err != nil {
 			return "", err
 		}
-		if str(state, "world") == "" || str(state, "player") != r.player {
-			return "", fmt.Errorf("joined as %v in %v", state["player"], state["world"])
+		if str(state, "world", "dimension") == "" || str(state, "player", "name") != r.player {
+			return "", fmt.Errorf("joined as %v in %v", get(state, "player", "name"), state["world"])
+		}
+		for _, key := range []string{"health", "food", "armor", "grounded", "mode", "xp"} {
+			if get(state, "player", key) == nil {
+				return "", fmt.Errorf("player lacks %s: %s", key, truncate(mustJSON(state["player"]), 300))
+			}
 		}
 		events, err := r.call("events", "--since", since)
 		if err != nil {
@@ -42,13 +47,14 @@ func (r *runner) play() {
 		if types["world_join"] == 0 {
 			return "", fmt.Errorf("no world_join event, saw %v", types)
 		}
-		p, _ := position(state, "position")
-		return fmt.Sprintf("%s at %s, events %v", str(state, "world"), p, types), nil
+		p, _ := position(state, "player", "position")
+		return fmt.Sprintf("%s (%s, %s) at %s, events %v", str(state, "world", "dimension"),
+			str(state, "world", "biome"), str(state, "world", "weather"), p, types), nil
 	}) {
 		return
 	}
 	r.step("server resource packs", func() (string, error) {
-		entries := objects(state, "packs", "server", "entries")
+		entries := objects(state, "packs", "server")
 		if len(entries) == 0 {
 			return "", skipf("server offered no pack")
 		}
@@ -56,7 +62,7 @@ func (r *runner) play() {
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("%d active, %d selected", len(objects(o, "packs", "server", "entries")), len(objects(o, "packs", "selected"))), nil
+		return fmt.Sprintf("%d active, %d selected", len(objects(o, "packs", "server")), len(stringList(o, "packs", "selected"))), nil
 	})
 	r.step("world screenshot", func() (string, error) { return r.screenshot("world") })
 	r.step("chat response", r.chat)
@@ -66,13 +72,14 @@ func (r *runner) play() {
 	r.step("hotbar", r.hotbar)
 	r.step("inventory GUI mouse", r.inventory)
 	r.step("entity inspection", r.entities)
+	r.step("target inspection", r.target)
 	r.step("world recording", func() (string, error) {
 		return r.clip("world", func() error {
 			o, err := r.call("snapshot")
 			if err != nil {
 				return err
 			}
-			yaw, _ := num(o, "yaw")
+			yaw, _ := num(o, "player", "yaw")
 			var steps [][]string
 			for i := 1; i <= 8; i++ {
 				steps = append(steps, []string{"look", fmtNum(math.Round(yaw + float64(i)*15)), "5"}, []string{"wait", "ticks", "5"})
@@ -127,8 +134,8 @@ func (r *runner) chat() (string, error) {
 	if get(o, "matchedEvent") == nil {
 		return "", errors.New("wait chat --since returned no matchedEvent")
 	}
-	if !slices.ContainsFunc(stringList(o, "chat"), func(s string) bool { return strings.Contains(s, needle) }) {
-		return "", warnf("reply %q is in events but not the HUD chat", needle)
+	if o["chat"] != nil {
+		return "", errors.New("snapshot still carries chat history")
 	}
 	return fmt.Sprintf("/list → %q", oneLine(text, 80)), nil
 }
@@ -142,20 +149,20 @@ func (r *runner) tab() (string, error) {
 		return "", err
 	}
 	open, closed := rows[2], rows[6]
-	if get(open, "tabList", "open") != true {
-		return "", fmt.Errorf("tabList.open=%v while TAB is held", get(open, "tabList", "open"))
+	if get(open, "hud", "tab", "open") != true {
+		return "", fmt.Errorf("hud.tab.open=%v while TAB is held", get(open, "hud", "tab", "open"))
 	}
 	if !slices.Contains(stringList(open, "heldKeys"), "tab") {
 		return "", fmt.Errorf("heldKeys %v lacks tab", get(open, "heldKeys"))
 	}
 	var names []string
-	for _, e := range objects(open, "tabList", "entries") {
+	for _, e := range objects(open, "hud", "tab", "players") {
 		names = append(names, str(e, "name"))
 	}
 	if !slices.Contains(names, r.player) {
 		return "", fmt.Errorf("TAB entries %v lack %s", names, r.player)
 	}
-	if get(closed, "tabList", "open") == true || len(stringList(closed, "heldKeys")) > 0 {
+	if get(closed, "hud", "tab", "open") == true || len(stringList(closed, "heldKeys")) > 0 {
 		return "", fmt.Errorf("TAB still open after keyup (held %v)", get(closed, "heldKeys"))
 	}
 	r.artifact(path)
@@ -210,18 +217,18 @@ func (r *runner) movement() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	yaw, _ := num(o, "yaw")
+	yaw, _ := num(o, "player", "yaw")
 	target := math.Mod(math.Round(yaw)+45+180, 360) - 180
 	rows, err := r.batch([]string{"look", fmtNum(target), "10"}, []string{"wait", "ticks", "1"}, []string{"snapshot"})
 	if err != nil {
 		return "", err
 	}
-	gotYaw, _ := num(rows[2], "yaw")
-	gotPitch, _ := num(rows[2], "pitch")
+	gotYaw, _ := num(rows[2], "player", "yaw")
+	gotPitch, _ := num(rows[2], "player", "pitch")
 	if math.Abs(math.Remainder(gotYaw-target, 360)) > 0.5 || math.Abs(gotPitch-10) > 0.5 {
 		return "", fmt.Errorf("look %v 10 gave yaw %v pitch %v", target, gotYaw, gotPitch)
 	}
-	start, _ := position(rows[2], "position")
+	start, _ := position(rows[2], "player", "position")
 	var moved string
 	var end vec
 	for _, dir := range []string{"forward", "back", "left", "right"} {
@@ -229,7 +236,7 @@ func (r *runner) movement() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		p, _ := position(rows[2], "position")
+		p, _ := position(rows[2], "player", "position")
 		if d := horizontal(start, p); d > 0.5 {
 			moved, end = fmt.Sprintf("%s %.2f blocks", dir, d), p
 			break
@@ -241,20 +248,20 @@ func (r *runner) movement() (string, error) {
 	if _, err := r.call("wait", "position", fmtNum(end.x), fmtNum(end.y), fmtNum(end.z), "--radius", "1.5"); err != nil {
 		return "", err
 	}
-	feet := []string{"block", strconv.Itoa(int(math.Floor(end.x))), strconv.Itoa(int(math.Floor(end.y - 0.01))), strconv.Itoa(int(math.Floor(end.z)))}
+	feet := []string{"inspect", strconv.Itoa(int(math.Floor(end.x))), strconv.Itoa(int(math.Floor(end.y - 0.01))), strconv.Itoa(int(math.Floor(end.z)))}
 	below, err := r.call(feet...)
 	if err != nil {
 		return "", err
 	}
-	if below["loaded"] != true || str(below, "id") == "" {
+	if str(below, "status") != "loaded" || str(below, "id") == "" || !strings.HasPrefix(str(below, "ref"), "@b") {
 		return "", fmt.Errorf("block under the player: %s", truncate(mustJSON(below), 200))
 	}
 	jump, err := r.batch([]string{"snapshot"}, []string{"keydown", "jump"}, []string{"wait", "ticks", "4"}, []string{"snapshot"}, []string{"keyup", "jump"}, []string{"wait", "ticks", "15"})
 	if err != nil {
 		return "", err
 	}
-	y0, _ := num(jump[0], "position", "y")
-	y1, _ := num(jump[3], "position", "y")
+	y0, _ := num(jump[0], "player", "position", "y")
+	y1, _ := num(jump[3], "player", "position", "y")
 	detail := fmt.Sprintf("look ok, %s to %s, standing on %s", moved, end, str(below, "id"))
 	if y1-y0 < 0.3 {
 		return "", warnf("%s; jump rose only %.2f (ceiling or disabled jump?)", detail, y1-y0)
@@ -267,8 +274,13 @@ func (r *runner) hotbar() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	original, _ := num(o, "selectedSlot")
-	items := objects(o, "hotbar")
+	original, _ := num(o, "player", "selected")
+	var items []object
+	for _, it := range objects(o, "inventory") {
+		if n, err := strconv.Atoi(strings.TrimPrefix(str(it, "ref"), "@s")); err == nil && n <= 9 {
+			items = append(items, it)
+		}
+	}
 	other := "2"
 	if original == 2 {
 		other = "3"
@@ -278,18 +290,25 @@ func (r *runner) hotbar() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if s, _ := num(rows[2], "selectedSlot"); strconv.Itoa(int(s)) != other {
+	if s, _ := num(rows[2], "player", "selected"); strconv.Itoa(int(s)) != other {
 		return "", fmt.Errorf("slot %s selected %v", other, s)
 	}
-	if s, _ := num(rows[5], "selectedSlot"); s != original {
+	if s, _ := num(rows[5], "player", "selected"); s != original {
 		return "", fmt.Errorf("restoring slot %v selected %v", original, s)
 	}
 	var names []string
 	for _, it := range items {
-		names = append(names, fmt.Sprintf("%v:%s", it["slot"], str(it, "item")))
+		names = append(names, fmt.Sprintf("%s:%s", str(it, "ref"), str(it, "item")))
 	}
 	if len(items) == 0 {
 		return "", warnf("hotbar is empty; slot selection ok")
+	}
+	detail, err := r.call("inspect", str(items[0], "ref"))
+	if err != nil {
+		return "", err
+	}
+	if str(detail, "item") != str(items[0], "item") || get(detail, "tooltip") == nil {
+		return "", fmt.Errorf("inspect %s: %s", str(items[0], "ref"), truncate(mustJSON(detail), 300))
 	}
 	return fmt.Sprintf("slot %v ↔ %s, items %s", original, other, strings.Join(names, " ")), nil
 }
@@ -301,32 +320,28 @@ func (r *runner) inventory() (string, error) {
 	}
 	defer r.closeScreen()
 	open := rows[2]
-	screen := str(open, "screen")
+	screen := str(open, "screen", "class")
 	if screen == "" {
 		return "", errors.New("inventory key opened no screen")
 	}
 	if _, err := r.call("wait", "screen", screen); err != nil {
 		return "", err
 	}
-	container := get(open, "container")
-	if container == nil {
-		return "", fmt.Errorf("%s exposes no container", screen)
-	}
-	widgets := objects(open, "screenText", "widgets")
-	slotWidgets := map[int]object{}
-	for _, w := range widgets {
-		if s, ok := num(w, "slot"); ok {
-			slotWidgets[int(s)] = w
-		}
-	}
+	// Shown player slots carry their bounds, empty or not.
 	var target object
 	var item string
-	for _, s := range objects(container, "slots") {
-		idx, _ := num(s, "index")
-		if w, ok := slotWidgets[int(idx)]; ok && s["active"] != false {
-			target, item = w, str(s, "item")
-			break
+	shown := 0
+	for _, s := range objects(open, "inventory") {
+		if _, ok := num(s, "x"); !ok {
+			continue
 		}
+		shown++
+		if target == nil && str(s, "item") != "" {
+			target, item = s, str(s, "item")
+		}
+	}
+	if shown < 36 {
+		return "", fmt.Errorf("%s shows bounds for %d player slots, want at least 36", screen, shown)
 	}
 	gw, _ := num(open, "pointer", "guiWidth")
 	gh, _ := num(open, "pointer", "guiHeight")
@@ -337,6 +352,13 @@ func (r *runner) inventory() (string, error) {
 		w, _ := num(target, "w")
 		h, _ := num(target, "h")
 		cx, cy = x+math.Floor(w/2), y+math.Floor(h/2)
+		detail, err := r.call("inspect", str(target, "ref"))
+		if err != nil {
+			return "", err
+		}
+		if dx, _ := num(detail, "x"); dx != x || str(detail, "item") != item {
+			return "", fmt.Errorf("inspect %s: %s", str(target, "ref"), truncate(mustJSON(detail), 300))
+		}
 	}
 	X, Y := fmtNum(cx), fmtNum(cy)
 	rows, err = r.batch([]string{"mouse", "move", X, Y}, []string{"wait", "ticks", "1"}, []string{"snapshot"},
@@ -350,7 +372,7 @@ func (r *runner) inventory() (string, error) {
 		return "", fmt.Errorf("mouse move %s %s left the pointer at %v %v", X, Y, px, py)
 	}
 	if target == nil {
-		return "", warnf("%s has no slot widgets with items; pointer moved to %s,%s", screen, X, Y)
+		return "", warnf("%s has no occupied player slots; pointer moved to %s,%s", screen, X, Y)
 	}
 	// Check local click handling immediately, before a server that locks the
 	// inventory can undo the move. Return the item in the same client tick.
@@ -359,15 +381,21 @@ func (r *runner) inventory() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	picked := str(rows[1], "container", "carried", "item")
-	after := get(rows[4], "container", "carried")
-	if after != nil {
-		return "", fmt.Errorf("second click left %v on the cursor", str(rows[5], "container", "carried", "item"))
+	picked := str(rows[1], "screen", "carried", "item")
+	if after := get(rows[4], "screen", "carried"); after != nil {
+		return "", fmt.Errorf("second click left %v on the cursor", str(rows[4], "screen", "carried", "item"))
 	}
 	if picked != item {
 		return "", fmt.Errorf("%s: click on %s carried %q", screen, item, picked)
 	}
-	return fmt.Sprintf("%s, picked up and returned %s at %s,%s", screen, item, X, Y), nil
+	widgets := objects(open, "screen", "widgets")
+	r.closeScreen()
+	if len(widgets) > 0 {
+		if _, err := r.refuse(r.own("inspect", str(widgets[0], "ref")), "Stale ref"); err != nil {
+			return "", fmt.Errorf("widget ref after closing: %w", err)
+		}
+	}
+	return fmt.Sprintf("%s, picked up and returned %s from %s at %s,%s", screen, item, str(target, "ref"), X, Y), nil
 }
 
 // closeScreen leaves any GUI so later checks start in play.
@@ -387,7 +415,7 @@ func (r *runner) entities() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	list := objects(o, "nearbyEntities")
+	list := objects(o, "entities")
 	if len(list) == 0 {
 		return "", errors.New("no tracked entities near the player")
 	}
@@ -404,40 +432,65 @@ func (r *runner) entities() (string, error) {
 	if e == nil {
 		e = list[0]
 	}
-	id, _ := num(e, "id")
-	kind := str(e, "type")
-	if kind == "" || str(e, "uuid") == "" {
-		return "", fmt.Errorf("entity lacks type or uuid: %s", truncate(mustJSON(e), 200))
+	ref, kind := str(e, "ref"), str(e, "type")
+	detail, err := r.call("inspect", ref)
+	if err != nil {
+		return "", err
+	}
+	id, _ := num(detail, "id")
+	if kind == "" || str(detail, "uuid") == "" || str(detail, "type") != kind {
+		return "", fmt.Errorf("inspect %s: %s", ref, truncate(mustJSON(detail), 300))
 	}
 	if _, err := r.call("wait", "entity", kind); err != nil {
 		return "", err
 	}
 	path := filepath.Join(r.out, "entity.png")
-	rows, err := r.batch([]string{"look-at", "entity", strconv.Itoa(int(id))}, []string{"wait", "ticks", "4"},
+	rows, err := r.batch([]string{"look-at", "entity", str(detail, "uuid")}, []string{"wait", "ticks", "4"},
 		[]string{"snapshot"}, []string{"screenshot", path})
 	if err != nil {
 		return "", err
 	}
 	var seen object
-	for _, c := range objects(rows[2], "nearbyEntities") {
-		if n, _ := num(c, "id"); n == id {
+	for _, c := range objects(rows[2], "entities") {
+		if str(c, "ref") == ref {
 			seen = c
 		}
 	}
 	if seen == nil {
-		return "", fmt.Errorf("%s %v disappeared after look-at", kind, id)
+		return "", fmt.Errorf("%s %s disappeared or changed ref after look-at", kind, ref)
 	}
 	r.artifact(path)
-	detail, err := nonblank(path, 320, 180)
+	shot, err := nonblank(path, 320, 180)
 	if err != nil {
 		return "", err
 	}
-	summary := fmt.Sprintf("%d tracked, aimed at %s #%.0f %.1fm visible=%v, %s", len(list), kind, id,
-		seen["distance"], seen["visible"], detail)
-	if seen["inFrustum"] != true || get(seen, "screen", "onScreen") != true {
-		return "", fmt.Errorf("after look-at %s is not framed: inFrustum=%v screen=%v", kind, seen["inFrustum"], seen["screen"])
+	summary := fmt.Sprintf("%d tracked, aimed at %s %s #%.0f %.1fm visible=%v, %s", len(list), kind, ref, id,
+		seen["distance"], seen["visible"], shot)
+	if get(seen, "screen") == nil {
+		return "", fmt.Errorf("after look-at %s is not on screen: %s", kind, truncate(mustJSON(seen), 200))
 	}
 	return summary, nil
+}
+
+// target inspects the crosshair target by ref.
+func (r *runner) target() (string, error) {
+	rows, err := r.batch([]string{"look", "0", "60"}, []string{"wait", "ticks", "3"}, []string{"snapshot"})
+	if err != nil {
+		return "", err
+	}
+	t := get(rows[2], "target")
+	if t == nil {
+		return "", warnf("nothing under the crosshair looking down")
+	}
+	ref := str(t, "ref")
+	detail, err := r.call("inspect", ref)
+	if err != nil {
+		return "", err
+	}
+	if strings.HasPrefix(ref, "@b") && str(detail, "id") != str(t, "block") {
+		return "", fmt.Errorf("target %s is %s but inspect says %s", ref, str(t, "block"), str(detail, "id"))
+	}
+	return fmt.Sprintf("%s %s", ref, truncate(mustJSON(t), 120)), nil
 }
 
 func (r *runner) reconnect() (string, error) {
@@ -471,8 +524,8 @@ func (r *runner) reconnect() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if str(o, "player") != r.player || str(o, "world") == "" {
-		return "", fmt.Errorf("rejoined as %v in %v", o["player"], o["world"])
+	if str(o, "player", "name") != r.player || str(o, "world", "dimension") == "" {
+		return "", fmt.Errorf("rejoined as %v in %v", get(o, "player", "name"), o["world"])
 	}
 	events, err := r.call("events", "--since", since)
 	if err != nil {
