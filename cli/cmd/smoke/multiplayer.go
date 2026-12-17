@@ -66,6 +66,16 @@ func (r *runner) play() {
 	r.step("hotbar", r.hotbar)
 	r.step("inventory GUI mouse", r.inventory)
 	r.step("entity inspection", r.entities)
+	r.step("camera options", func() (string, error) {
+		rows, err := r.batch([]string{"options", "perspective", "third_person_back"}, []string{"wait", "ticks", "2"}, []string{"snapshot"}, []string{"options", "perspective", "first_person"})
+		if err != nil {
+			return "", err
+		}
+		if str(rows[2], "camera", "perspective") != "third_person_back" || get(rows[2], "camera", "detached") != true {
+			return "", fmt.Errorf("camera after third_person_back: %v", truncate(mustJSON(get(rows[2], "camera")), 200))
+		}
+		return "third_person_back detached the camera", nil
+	})
 	r.step("world recording", func() (string, error) {
 		return r.clip("world", func() error {
 			o, err := r.call("snapshot")

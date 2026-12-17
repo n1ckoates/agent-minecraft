@@ -90,6 +90,11 @@ public final class Protocol {
 
     public record Attack() implements Command {}
 
+    public record ListOptions() implements Command {}
+
+    /** The client checks names and values against its own options. */
+    public record SetOption(String name, String value) implements Command {}
+
     /** A batch stops at the first failed step unless {@code keepGoing}. */
     public record Batch(boolean keepGoing, List<Command> steps) implements Command {}
 
@@ -170,6 +175,13 @@ public final class Protocol {
             case "slot" -> new Slot(range(text(o, "slot"), 9));
             case "use" -> new Use();
             case "attack" -> new Attack();
+            case "options" -> {
+                if (!o.has("name") && !o.has("value")) yield new ListOptions();
+                String name = text(o, "name"), value = text(o, "value");
+                if (name.isEmpty() || value.isEmpty())
+                    throw new IllegalArgumentException("Expected options or options NAME VALUE");
+                yield new SetOption(name, value);
+            }
             case "batch" -> {
                 List<Command> steps = new ArrayList<>();
                 for (JsonElement e : o.getAsJsonArray("steps")) steps.add(step(e));
@@ -306,6 +318,8 @@ public final class Protocol {
             case Slot c -> words("slot", c.slot());
             case Use c -> "use";
             case Attack c -> "attack";
+            case ListOptions c -> "options";
+            case SetOption c -> words("options", c.name(), c.value());
             case Batch c -> "batch";
             case Invalid c -> c.error().toString();
         };

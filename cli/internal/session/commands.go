@@ -37,7 +37,15 @@ func port(address string) (string, error) {
 
 // Execute runs one session command, such as launch, snapshot or batch, and
 // returns the client's reply. A batch reply holds "ok" and "results".
-func (s *Session) Execute(a []string) (object, error) {
+func (s *Session) Execute(a []string) (result object, failure error) {
+	if a[0] != "sessions" && a[0] != "batch" {
+		finish := s.observe(a)
+		defer func() { finish(result, failure) }()
+	}
+	return s.execute(a)
+}
+
+func (s *Session) execute(a []string) (object, error) {
 	switch a[0] {
 	case "sessions", "close", "disconnect", "reconnect":
 		if len(a) != 1 {

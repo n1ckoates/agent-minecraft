@@ -99,6 +99,7 @@ Run `agent-minecraft [--session NAME] COMMAND`. Use `launch --foreground` in a p
 | `use`, `attack`                                                               | Invoke one normal right- or left-click action. Confirm outcomes through state or pixels.                                                          |
 | `press KEY`, `type TEXT`                                                      | Tap a binding or physical key such as `inventory`, `perspective`, `Escape` or `ctrl+a`. Type into a focused field.                                |
 | `mouse move X Y`, `mouse click\|down\|up BUTTON [X Y]`, `mouse scroll AMOUNT` | Drive an in-game GUI. Use left, middle or right. Positive scroll goes up. Coordinates use GUI units by default, add `--px` for screenshot pixels. |
+| `options`, `options NAME VALUE`                                               | List client options and limits, or change one, e.g. `options fov 90`. See [Change client options](#change-client-options).                        |
 | `screenshot PATH.png`                                                         | Capture the real game framebuffer with HUD and post effects.                                                                                      |
 | `record start FILE [--fps N] [--contact-sheet]`                               | Begin background video capture to an MP4 or WebM.                                                                                                 |
 | `record stop`                                                                 | Finalize the current session's video and optional PNG summary.                                                                                    |
@@ -127,6 +128,30 @@ agent-minecraft events --since "$cursor"
 ```
 
 The client keeps the last 2,048 events. Check `dropped` for gaps. For entities, `visible` checks line of sight and invisibility, while `inFrustum` checks camera framing. Use a screenshot to confirm what actually appeared.
+
+</details>
+
+<details>
+<summary>Change client options</summary>
+
+`agent-minecraft options` lists each option with its value and limits. `options NAME VALUE` changes one and reports the new and previous values. Use `jq` to read one, e.g. `agent-minecraft options | jq .options.fov`.
+
+```sh
+agent-minecraft batch "options hideGui true" "options perspective third_person_front" "options fov 50" "wait ticks 2" "screenshot front.png"
+```
+
+| Option                                                                                                                                                                         | Values                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `fov`, `gamma`, `guiScale`, `renderDistance`, `maxFps`, `biomeBlendRadius`                                                                                                     | Numbers within the listed `min` and `max`. `guiScale 0` is automatic. `maxFps` moves in steps of 10 and 260 is unlimited.      |
+| `chatScale`, `chatOpacity`, `textBackgroundOpacity`, `fovEffectScale`, `screenEffectScale`, `darknessEffectScale`, `damageTiltStrength`                                        | 0 to 1.                                                                                                                        |
+| `graphicsPreset`, `clouds`, `particles`, `chatVisibility`, `attackIndicator`, `mainHand`, `perspective`                                                                        | One of the listed `values`.                                                                                                    |
+| `ambientOcclusion`, `entityShadows`, `vignette`, `bobView`, `hideLightningFlashes`, `forceUnicodeFont`, `showSubtitles`, `autoJump`, `toggleCrouch`, `toggleSprint`, `hideGui` | `true` or `false`.                                                                                                             |
+| `language`                                                                                                                                                                     | A language code such as `fr_fr`. The step waits for the resource reload.                                                       |
+| `resolution`                                                                                                                                                                   | Framebuffer size such as `1280x720`, which screenshots and recordings use. High-density displays round to whole window points. |
+
+Options change through the game's own settings, so they apply as if chosen in the options screens. Invalid values fail without changing anything. A server can still limit the effective render distance. Let a frame render with `wait ticks` before a screenshot.
+
+The client saves changed game options and language to `options.txt` in the session's game directory, so they carry over when the same session relaunches. `hideGui`, `perspective` and `resolution` reset on launch. `resolution` cannot change during a recording.
 
 </details>
 
