@@ -162,9 +162,9 @@ agent-minecraft --session scout connect 127.0.0.1:25565
 agent-minecraft --session guide connect 127.0.0.1:25565
 
 guide=$(agent-minecraft --session scout wait entity minecraft:player |
-  jq -r '.nearbyEntities[] | select(.profile.name == "Guide") | .id')
+  jq -r '.entity | select(.name == "Guide") | .id')
 scout=$(agent-minecraft --session guide wait entity minecraft:player |
-  jq -r '.nearbyEntities[] | select(.profile.name == "Scout") | .id')
+  jq -r '.entity | select(.name == "Scout") | .id')
 agent-minecraft --session scout look-at entity "$guide"
 agent-minecraft --session guide look-at entity "$scout"
 
