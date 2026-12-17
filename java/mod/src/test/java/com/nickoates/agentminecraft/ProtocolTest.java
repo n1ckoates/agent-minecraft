@@ -57,6 +57,9 @@ class ProtocolTest {
         assertEquals(new Events(-1, true), parse("{'v':2,'op':'events','clear':true}"));
         assertEquals(new Events(12, false), parse("{'v':2,'op':'events','since':'12'}"));
         assertEquals(
+                new SetOption("perspective", "third_person_back"),
+                parse("{'v':2,'op':'options','name':'perspective','value':'third_person_back'}"));
+        assertEquals(
                 "wait chat hi --since 4", Protocol.describe(new WaitEvent("chat", "hi", 4L, true)));
     }
 
@@ -87,6 +90,10 @@ class ProtocolTest {
             },
             {"NumberFormatException: For input string: \"x\"", "{'v':2,'op':'slot','slot':'x'}"},
             {"IllegalArgumentException: Unknown action", "{'v':2,'op':'fly'}"},
+            {
+                "IllegalArgumentException: Expected options or options NAME VALUE",
+                "{'v':2,'op':'options','name':'fov'}"
+            },
             {
                 "IllegalArgumentException: Unknown wait condition: rain",
                 "{'v':2,'op':'wait','condition':'rain'}"

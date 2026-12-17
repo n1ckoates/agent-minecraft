@@ -18,6 +18,7 @@ const protocolVersion = 2
 type request struct {
 	V            int       `json:"v,omitempty"`
 	Op           string    `json:"op"`
+	Name         string    `json:"name,omitempty"`
 	Condition    string    `json:"condition,omitempty"`
 	Value        string    `json:"value,omitempty"`
 	Text         string    `json:"text,omitempty"`

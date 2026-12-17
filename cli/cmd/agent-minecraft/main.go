@@ -41,6 +41,7 @@ const help = `agent-minecraft [--session NAME] COMMAND
   type TEXT                            type into the focused GUI field
   mouse move X Y | mouse scroll AMOUNT
   mouse click|down|up BUTTON [X Y]     GUI units, add --px for screenshot pixels
+  options | options NAME VALUE         list client options or change one, e.g. fov 90
   screenshot FILE.png                  save framebuffer
   record start FILE.mp4|FILE.webm [--fps 1-60] [--contact-sheet]
   record stop                          finalize recording
