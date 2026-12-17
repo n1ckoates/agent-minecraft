@@ -226,3 +226,11 @@ pre {
     font-size: 11px;
   }
 }
+#views {
+  container-type: inline-size;
+}
+@container (width < 718px) {
+  .caption button {
+    display: none;
+  }
+}
