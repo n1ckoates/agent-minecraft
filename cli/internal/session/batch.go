@@ -139,6 +139,14 @@ func parseStep(a []string) (step, error) {
 			return step{}, invalid
 		}
 		r.Text = strings.Join(a[1:], " ")
+	case "options":
+		switch {
+		case n == 1:
+		case n == 3:
+			r.Name, r.Value = a[1], a[2]
+		default:
+			return step{}, invalid
+		}
 	case "mouse":
 		if n < 3 || (a[1] != "move" && a[1] != "click" && a[1] != "down" && a[1] != "up" && a[1] != "scroll") {
 			return step{}, invalid

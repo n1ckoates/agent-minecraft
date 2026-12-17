@@ -7,6 +7,7 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -74,6 +75,8 @@ final class Actions {
         private boolean connecting, leaving;
         private long due, conditionDeadline;
         private String moving;
+        private JsonElement previous;
+        private BooleanSupplier settled;
 
         Step(Command command, long startCursor) {
             this.command = command;
@@ -153,6 +156,21 @@ final class Actions {
                 }
                 case Connect _, Reconnect _, Disconnect _ -> {
                     return join(mc);
+                }
+                case ListOptions c -> {
+                    return response(Settings.list(mc));
+                }
+                case SetOption c -> {
+                    if (settled == null) {
+                        previous = Settings.value(mc, c.name());
+                        settled = Settings.set(mc, c.name(), c.value(), video != null);
+                    }
+                    if (!settled.getAsBoolean()) return pending(mc);
+                    JsonObject reply = new JsonObject();
+                    reply.addProperty("name", c.name());
+                    reply.add("value", Settings.value(mc, c.name()));
+                    reply.add("previous", previous);
+                    return response(reply);
                 }
                 default -> {}
             }

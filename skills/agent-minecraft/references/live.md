@@ -48,6 +48,20 @@ agent-minecraft --session scout events --since "$cursor" | jq '.events[] | selec
 
 Plain chat waits can match old lines. `--new` starts at the beginning of this request or batch. To check after a separate trigger use `wait chat Success --since "$cursor"` or `wait sound demo:shutter --since "$cursor"`.
 
+## Adjust the client
+
+Use `options` to list client options with their values and limits, and `options NAME VALUE` to change one through the game. It is faster and more reliable than clicking through menus. Drive the options screens with `press` and `mouse` only when the menus themselves are under test.
+
+```sh
+agent-minecraft --session scout options | jq -c '.options.fov'
+agent-minecraft --session scout batch --bail "options resolution 1280x720" "options hideGui true" "options perspective third_person_front" "wait ticks 2" "screenshot build/front.png"
+```
+
+- Each change returns `value` and `previous`. Restore earlier values when the check is done if the session will be reused.
+- Changes apply instantly, but the next frame renders later. Wait a couple of ticks before a screenshot. `language` waits for its resource reload and `resolution` for the resized window.
+- `resolution` is the framebuffer size used by screenshots and recordings. High-density displays round to whole window points. Set it before `record start`, because it cannot change during a recording.
+- Game options and `language` are saved in the session's `options.txt` and survive relaunching the same session. `hideGui`, `perspective` and `resolution` reset on launch. A server can still cap render distance.
+
 ## Time actions and capture video
 
 Send short scripts as a single in-client batch. Each step returns JSON with its client tick. Instant actions share a tick, so insert waits for movement, aim updates and rendering. Use `--bail` to stop on the first synchronous failure. Check individual results and exit status.
