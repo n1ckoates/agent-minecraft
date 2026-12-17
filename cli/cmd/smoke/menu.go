@@ -268,6 +268,7 @@ func (r *runner) menu() bool {
 		}
 		return "no_world block, 5 rejections", nil
 	})
+	r.step("client options", r.options)
 	r.step("menu recording", func() (string, error) {
 		return r.clip("menu", func() error {
 			_, err := r.batch([]string{"wait", "ticks", "50"})
@@ -275,6 +276,54 @@ func (r *runner) menu() bool {
 		})
 	})
 	return true
+}
+
+// options changes settings in one batch, checks the client applied them,
+// rejects invalid values and restores the originals.
+func (r *runner) options() (string, error) {
+	o, err := r.call("options")
+	if err != nil {
+		return "", err
+	}
+	before := map[string]string{}
+	for _, name := range []string{"fov", "guiScale", "resolution", "hideGui"} {
+		v := get(o, "options", name, "value")
+		if v == nil {
+			return "", fmt.Errorf("options lacks %s", name)
+		}
+		before[name] = fmt.Sprint(v)
+	}
+	rows, err := r.batch([]string{"options", "fov", "90"}, []string{"options", "guiScale", "3"}, []string{"options", "resolution", "1280x720"}, []string{"options", "hideGui", "true"}, []string{"snapshot"})
+	if err != nil {
+		return "", err
+	}
+	if scale, _ := num(rows[4], "pointer", "guiScale"); scale != 3 {
+		return "", fmt.Errorf("guiScale %v after setting 3", scale)
+	}
+	if str(rows[2], "value") != "1280x720" || str(rows[2], "previous") != before["resolution"] {
+		return "", fmt.Errorf("resolution reply %v", truncate(mustJSON(rows[2]), 200))
+	}
+	shot, err := r.screenshot("options")
+	if err != nil {
+		return "", err
+	}
+	if !strings.HasPrefix(shot, "1280x720,") {
+		return "", fmt.Errorf("screenshot after resolution 1280x720: %s", shot)
+	}
+	if _, err := r.refuse(r.own("options", "fov", "200"), "Expected fov from 30 to 110"); err != nil {
+		return "", err
+	}
+	if _, err := r.refuse(r.own("options", "zoom", "2"), "Unknown option"); err != nil {
+		return "", err
+	}
+	var restore [][]string
+	for name, v := range before {
+		restore = append(restore, []string{"options", name, v})
+	}
+	if _, err := r.batch(restore...); err != nil {
+		return "", fmt.Errorf("restore: %w", err)
+	}
+	return "4 changed and restored, " + shot, nil
 }
 
 func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }

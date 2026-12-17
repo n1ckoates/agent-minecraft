@@ -48,12 +48,12 @@ func TestBoundaries(t *testing.T) {
 	}
 }
 func TestBatch(t *testing.T) {
-	a, b, e := parseBatch([]string{"--bail", "command /example start", "wait chat first round --new", "wait ticks 15"}, nil)
-	c, d, f := parseBatch([]string{"--bail"}, strings.NewReader(`[["command","example","start"],["wait","chat","first round","--new"],["wait","ticks",15]]`))
+	a, b, e := parseBatch([]string{"--bail", "command /example start", "wait chat first round --new", "wait ticks 15", "options gamma 0.5"}, nil)
+	c, d, f := parseBatch([]string{"--bail"}, strings.NewReader(`[["command","example","start"],["wait","chat","first round","--new"],["wait","ticks",15],["options","gamma",0.5]]`))
 	if e != nil || f != nil || !b || !d || !reflect.DeepEqual(a, c) {
 		t.Fatal(a, b, c, d, e, f)
 	}
-	for _, s := range []string{"[]", "[1]", "[[]]", `[["close"]]`, `[["connect","localhost"]]`, `[["command",""]]`, `[["use","--capture","x.png","--ticks",1]]`, `[["snapshot"]] true`} {
+	for _, s := range []string{"[]", "[1]", "[[]]", `[["close"]]`, `[["connect","localhost"]]`, `[["command",""]]`, `[["use","--capture","x.png","--ticks",1]]`, `[["snapshot"]] true`, `[["options","fov"]]`, `[["options","fov",90,"gamma"]]`} {
 		if _, _, e := parseBatch(nil, strings.NewReader(s)); e == nil {
 			t.Fatal(s)
 		}
