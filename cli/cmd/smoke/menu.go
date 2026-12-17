@@ -144,7 +144,11 @@ func (r *runner) menu() bool {
 		return "", errors.New("session missing from sessions")
 	})
 	ok = ok && r.step("title screen", func() (string, error) {
-		o, err := r.call("wait", "menu")
+		// The first wait retries until the client socket is listening.
+		if _, err := r.call("wait", "menu"); err != nil {
+			return "", err
+		}
+		o, err := r.call("snapshot")
 		if err != nil {
 			return "", err
 		}
