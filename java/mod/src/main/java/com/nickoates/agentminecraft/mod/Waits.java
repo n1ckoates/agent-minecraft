@@ -82,6 +82,13 @@ final class Waits {
         String value = w.value();
         boolean gone = w.gone();
         return switch (w.condition()) {
+            case "crosshair" -> {
+                if (!Bridge.ready(mc)
+                        || Bridge.frames <= startFrame
+                        || !Targeting.matches(mc, value)) yield false;
+                out.addProperty("ref", value);
+                yield true;
+            }
             case "ready" -> Bridge.ready(mc) && !WorldView.packLoading(mc);
             case "menu" -> Bridge.menu(mc);
             case "pack" -> pack(mc);

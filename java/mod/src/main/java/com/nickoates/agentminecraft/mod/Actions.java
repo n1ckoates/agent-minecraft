@@ -80,6 +80,8 @@ final class Actions {
         private long due, conditionDeadline;
         private String moving;
         private Waits waiting;
+        private long captureAfter = -1;
+        private Targeting.Aim aiming;
         private JsonElement previous;
         private BooleanSupplier settled;
 
@@ -131,7 +133,11 @@ final class Actions {
                     return done();
                 }
                 case Protocol.Screenshot c -> {
-                    return capture(mc);
+                    if (c.annotate()) {
+                        if (captureAfter < 0) captureAfter = Bridge.frames;
+                        if (Bridge.frames == captureAfter) return pending(mc);
+                    }
+                    return capture(mc, c.annotate());
                 }
                 case Protocol.Events c -> {
                     if (c.clear()) Events.log.clear();
@@ -185,6 +191,10 @@ final class Actions {
             if (mc.gui.overlay() != null
                     || mc.gui.screen() instanceof LevelLoadingScreen
                     || (mc.level != null && WorldView.packLoading(mc))) return pending(mc);
+            if (command instanceof GuiAction gui) {
+                Targeting.gui(mc, gui);
+                return done();
+            }
             if (mc.level != null) {
                 switch (command) {
                     case Press c -> {
@@ -206,8 +216,25 @@ final class Actions {
                 throw new IllegalStateException("Not in play. Check snapshot or wait ready.");
             }
             switch (command) {
-                case LookAt c -> Snapshot.lookAt(mc, new Vec3(c.x(), c.y(), c.z()), null);
-                case LookAtEntity c -> Snapshot.lookAt(mc, null, c.id());
+                case LookAt c -> WorldView.lookAt(mc, new Vec3(c.x(), c.y(), c.z()));
+                case Target c -> {
+                    switch (c.op()) {
+                        case "slot" ->
+                                mc.player
+                                        .getInventory()
+                                        .setSelectedSlot(Refs.hotbar(mc, c.ref()) - 1);
+                        case "look-at" ->
+                                WorldView.lookAt(mc, Targeting.center(mc, c.ref(), false));
+                        case "use", "attack" -> {
+                            if (aiming == null) aiming = new Targeting.Aim();
+                            if (!aiming.ready(mc, c.ref())) return pending(mc);
+                            Events.note("input", "action", c.op());
+                            if (c.op().equals("use")) use.run();
+                            else attack.run();
+                        }
+                        default -> throw new IllegalArgumentException("Unexpected target action");
+                    }
+                }
                 case ServerCommand c -> mc.getConnection().sendCommand(c.text());
                 case Slot c -> mc.player.getInventory().setSelectedSlot(c.slot() - 1);
                 case Look c -> {
@@ -330,12 +357,13 @@ final class Actions {
         return CompletableFuture.completedFuture(reply);
     }
 
-    private static CompletableFuture<JsonObject> capture(Minecraft mc) {
+    private static CompletableFuture<JsonObject> capture(Minecraft mc, boolean annotate) {
         if (captures.get() >= 4)
             throw new IllegalStateException(
                     "Too many outstanding screenshots. Space them out with wait ticks or use"
                             + " record.");
         long frameTick = Bridge.tick, frameCursor = Events.log.cursor();
+        JsonArray labels = annotate ? Annotations.labels(mc) : null;
         Path dir = Bridge.directory();
         var result = new CompletableFuture<JsonObject>();
         captures.incrementAndGet();
@@ -347,6 +375,7 @@ final class Actions {
                             JsonObject row = new JsonObject();
                             row.addProperty("tick", frameTick);
                             row.addProperty("cursor", frameCursor);
+                            if (labels != null) row.add("annotations", labels);
                             try (image) {
                                 Path file = Files.createTempFile(dir, "frame-", ".png");
                                 image.writeToFile(file);

@@ -16,6 +16,9 @@ const protocolVersion = 3
 // text. Numbers stay as typed, because the client checks them against game
 // rules and reports failures per batch step.
 type request struct {
+	Annotate     bool      `json:"annotate,omitempty"`
+	Shift        bool      `json:"shift,omitempty"`
+	Right        bool      `json:"right,omitempty"`
 	V            int       `json:"v,omitempty"`
 	Op           string    `json:"op"`
 	Name         string    `json:"name,omitempty"`
@@ -29,7 +32,6 @@ type request struct {
 	Yaw          string    `json:"yaw,omitempty"`
 	Pitch        string    `json:"pitch,omitempty"`
 	At           []string  `json:"at,omitempty"`
-	Entity       string    `json:"entity,omitempty"`
 	Ref          string    `json:"ref,omitempty"`
 	Radius       string    `json:"radius,omitempty"`
 	Type         string    `json:"type,omitempty"`

@@ -41,8 +41,13 @@ const help = `agent-minecraft [--session NAME] COMMAND
                                        or after --since CURSOR
                                        waits accept --timeout MS (default 60000)
   command 'example args'               send a server command
-  look YAW PITCH | look-at X Y Z | look-at entity ID   ID or UUID from inspect @eN
-  slot 1-9 | use | attack              select hotbar slot 1–9, right-click, left-click
+  look YAW PITCH | look-at X Y Z | look-at @REF
+  wait crosshair @REF                  wait until a block or entity is under the crosshair
+  slot N | slot @sN                    select a hotbar slot (1–9)
+  use [@REF] | attack [@REF]           aim and right/left click, or use the current aim
+  hover @REF | click @REF [--right] [--shift]
+                                       point at or click a widget or slot
+  fill @REF TEXT                       replace an editable field's contents
   move DIRECTION N                     hold movement for 1–400 ticks
   keydown KEY | keyup KEY | keyup all  hold or release a binding
   press KEY                            tap a key
@@ -50,7 +55,7 @@ const help = `agent-minecraft [--session NAME] COMMAND
   mouse move X Y | mouse scroll AMOUNT
   mouse click|down|up BUTTON [X Y]     GUI units, add --px for screenshot pixels
   options | options NAME VALUE         list client options or change one, e.g. fov 90
-  screenshot FILE.png                  save framebuffer
+  screenshot FILE.png [--annotate]     save framebuffer with optional ref labels
   record start FILE.mp4|FILE.webm [--fps 1-60] [--contact-sheet]
   record stop                          finalize recording
   batch [--continue] "cmd" ...         timed steps, or JSON arrays via stdin;

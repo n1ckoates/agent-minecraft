@@ -91,16 +91,19 @@ Run `agent-minecraft [--session NAME] COMMAND`. Use `launch --foreground` in a p
 | `wait ticks N`                                                                | Wait 1–400 client ticks. Other waits poll each tick for 60 seconds or `--timeout MS`, and return the match, not a snapshot.                       |
 | `command 'example start'`                                                     | Send a server command. A leading slash is optional. Normal permission checks apply.                                                               |
 | `look YAW PITCH`                                                              | Set absolute angles in degrees. Yaw 0 faces south, 180 north, positive pitch looks down.                                                          |
-| `look-at X Y Z`, `look-at entity ID`                                          | Aim at an exact point or the centre of an entity by network ID or UUID from `inspect @eN`. For a block centre, add 0.5 to each coordinate.        |
-| `slot N`                                                                      | Select hotbar slot 1–9. Snapshots name the hotbar `@s1` to `@s9` and omit empty slots.                                                            |
+| `look-at X Y Z`, `look-at @REF`                                               | Aim at a point, an entity or a block. Use a ref from this session.                                                                               |
+| `wait crosshair @REF`                                                         | Wait for a fresh rendered frame with the specified block or entity under the crosshair.                                                          |
+| `slot N`, `slot @sN`                                                          | Select hotbar slot 1–9. The corresponding refs are `@s1` to `@s9`.                                                                               |
 | `batch [--continue] "step" ...`                                               | Execute a sequence in the game, stopping at the first failure. Accepts JSON on stdin when steps are omitted.                                      |
 | `keydown KEY`, `keyup KEY`                                                    | Hold or release a binding such as forward, back, jump, sprint, sneak, tab, use or attack. Use `keyup all` to release all held controls.           |
 | `move DIRECTION N`                                                            | Hold forward, back, left, right or jump for 1–400 ticks. Momentum can carry the player farther.                                                   |
-| `use`, `attack`                                                               | Invoke one normal right- or left-click action. Confirm outcomes through state or pixels.                                                          |
+| `use [@REF]`, `attack [@REF]`                                                 | Right- or left-click once. With a ref, aim first and check reach and the crosshair before acting. Verify the outcome separately.                 |
 | `press KEY`, `type TEXT`                                                      | Tap a binding or physical key such as `inventory`, `perspective`, `Escape` or `ctrl+a`. Type into a focused field.                                |
 | `mouse move X Y`, `mouse click\|down\|up BUTTON [X Y]`, `mouse scroll AMOUNT` | Drive an in-game GUI. Use left, middle or right. Positive scroll goes up. Coordinates use GUI units by default, add `--px` for screenshot pixels. |
 | `options`, `options NAME VALUE`                                               | List client options and limits, or change one, e.g. `options fov 90`. See [Change client options](#change-client-options).                        |
-| `screenshot PATH.png`                                                         | Capture the real game framebuffer with HUD and post effects.                                                                                      |
+| `hover @REF`, `click @REF [--right] [--shift]`                                | Point at or click the centre of a visible widget or slot. Use `click @s42 --shift` to quick-move a stack.                                        |
+| `fill @REF TEXT`                                                              | Focus an editable field and replace its contents. Use an empty string to clear it.                                                               |
+| `screenshot PATH.png [--annotate]`                                            | Save the framebuffer. Add ref labels for widgets and slots, or visible entities and the targeted block. Returns pixel centres in `annotations`.  |
 | `record start FILE [--fps N] [--contact-sheet]`                               | Begin background video capture to an MP4 or WebM.                                                                                                 |
 | `record stop`                                                                 | Finalize the current session's video and optional PNG summary.                                                                                    |
 | `close`                                                                       | Quit the session and wait for the client process to exit.                                                                                         |
@@ -191,7 +194,7 @@ Give each player a unique session and player name. Both clients can join the sam
 <details>
 <summary>Compare two players’ perspectives</summary>
 
-This example uses `jq` to find each player’s entity ID. Start with a local server where the two players spawn within sight of each other.
+This example uses `jq` to find each player’s entity ref. Start with a local server where the two players spawn within sight of each other.
 
 ```sh
 agent-minecraft --session scout launch --player Scout
@@ -200,11 +203,11 @@ agent-minecraft --session scout connect 127.0.0.1:25565
 agent-minecraft --session guide connect 127.0.0.1:25565
 
 guide=$(agent-minecraft --session scout wait entity minecraft:player |
-  jq -r '.entity | select(.name == "Guide") | .id')
+  jq -r '.entity | select(.name == "Guide") | .ref')
 scout=$(agent-minecraft --session guide wait entity minecraft:player |
-  jq -r '.entity | select(.name == "Scout") | .id')
-agent-minecraft --session scout look-at entity "$guide"
-agent-minecraft --session guide look-at entity "$scout"
+  jq -r '.entity | select(.name == "Scout") | .ref')
+agent-minecraft --session scout look-at "$guide"
+agent-minecraft --session guide look-at "$scout"
 
 agent-minecraft --session scout wait ticks 5
 agent-minecraft --session guide wait ticks 5

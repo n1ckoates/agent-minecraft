@@ -29,7 +29,7 @@ public final class Protocol {
 
     public record StopRecording() implements Command {}
 
-    public record Screenshot() implements Command {}
+    public record Screenshot(boolean annotate) implements Command {}
 
     /** {@code since} is -1 for the whole history. */
     public record Events(long since, boolean clear) implements Command {}
@@ -92,7 +92,10 @@ public final class Protocol {
 
     public record LookAt(double x, double y, double z) implements Command {}
 
-    public record LookAtEntity(String id) implements Command {}
+    public record Target(String op, String ref) implements Command {}
+
+    public record GuiAction(String op, String ref, String text, boolean right, boolean shift)
+            implements Command {}
 
     public record Slot(int slot) implements Command {}
 
@@ -125,7 +128,7 @@ public final class Protocol {
         return e.getAsJsonObject();
     }
 
-    private static final String LOOK_AT = "Expected look-at X Y Z or look-at entity ID";
+    private static final String LOOK_AT = "Expected look-at X Y Z or look-at @ref";
 
     static Command decode(JsonObject o) {
         String op = text(o, "op");
@@ -146,7 +149,7 @@ public final class Protocol {
             case "connect" -> new Connect(range(text(o, "port"), 65535));
             case "reconnect" -> new Reconnect();
             case "disconnect" -> new Disconnect();
-            case "screenshot" -> new Screenshot();
+            case "screenshot" -> new Screenshot(flag(o, "annotate"));
             case "record" ->
                     switch (text(o, "action")) {
                         case "start" ->
@@ -192,7 +195,7 @@ public final class Protocol {
                 yield new Look(yaw, pitch);
             }
             case "look-at" -> {
-                if (o.has("entity")) yield new LookAtEntity(text(o, "entity"));
+                if (o.has("ref")) yield new Target(op, text(o, "ref"));
                 JsonArray at = o.getAsJsonArray("at");
                 if (at == null || at.size() != 3) throw new IllegalArgumentException(LOOK_AT);
                 yield new LookAt(
@@ -200,9 +203,19 @@ public final class Protocol {
                         coordinate(at.get(1).getAsString()),
                         coordinate(at.get(2).getAsString()));
             }
-            case "slot" -> new Slot(range(text(o, "slot"), 9));
-            case "use" -> new Use();
-            case "attack" -> new Attack();
+            case "slot" ->
+                    o.has("ref")
+                            ? new Target(op, text(o, "ref"))
+                            : new Slot(range(text(o, "slot"), 9));
+            case "click", "hover", "fill" ->
+                    new GuiAction(
+                            op,
+                            text(o, "ref"),
+                            text(o, "text"),
+                            flag(o, "right"),
+                            flag(o, "shift"));
+            case "use" -> o.has("ref") ? new Target(op, text(o, "ref")) : new Use();
+            case "attack" -> o.has("ref") ? new Target(op, text(o, "ref")) : new Attack();
             case "options" -> {
                 if (!o.has("name") && !o.has("value")) yield new ListOptions();
                 String name = text(o, "name"), value = text(o, "value");
@@ -291,7 +304,7 @@ public final class Protocol {
             }
             case "ready", "menu", "pack", "grounded", "stationary" ->
                     new WaitFor(kind, "", false, timeout);
-            case "item", "world", "screen", "entity", "effect" ->
+            case "item", "world", "screen", "entity", "effect", "crosshair" ->
                     new WaitFor(kind, text(o, "value"), gone, timeout);
             default -> throw new IllegalArgumentException("Unknown wait condition: " + kind);
         };
@@ -319,7 +332,7 @@ public final class Protocol {
             case Disconnect c -> "disconnect";
             case StartRecording c -> "record start " + c.path();
             case StopRecording c -> "record stop";
-            case Screenshot c -> "screenshot";
+            case Screenshot c -> c.annotate() ? "screenshot --annotate" : "screenshot";
             case Events c -> "events";
             case InspectBlock c -> words("inspect", c.x(), c.y(), c.z());
             case InspectRef c -> words("inspect", c.ref());
@@ -361,7 +374,14 @@ public final class Protocol {
             case ServerCommand c -> words("command", c.text());
             case Look c -> words("look", c.yaw(), c.pitch());
             case LookAt c -> words("look-at", c.x(), c.y(), c.z());
-            case LookAtEntity c -> words("look-at entity", c.id());
+            case Target c -> words(c.op(), c.ref());
+            case GuiAction c ->
+                    words(
+                            c.op(),
+                            c.ref(),
+                            c.text(),
+                            c.right() ? "--right" : "",
+                            c.shift() ? "--shift" : "");
             case Slot c -> words("slot", c.slot());
             case Use c -> "use";
             case Attack c -> "attack";

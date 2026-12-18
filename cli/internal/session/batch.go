@@ -60,7 +60,12 @@ func parseStep(a []string) (step, error) {
 		}
 		r.Text = cmd
 	case "screenshot":
-		if n != 2 || !strings.HasSuffix(a[1], ".png") {
+		if n == 3 && a[2] == "--annotate" {
+			r.Annotate = true
+		} else if n != 2 {
+			return step{}, invalid
+		}
+		if !strings.HasSuffix(a[1], ".png") {
 			return step{}, invalid
 		}
 		path, err := filepath.Abs(a[1])
@@ -100,7 +105,7 @@ func parseStep(a []string) (step, error) {
 		switch a[1] {
 		case "ready", "menu", "pack", "frame", "grounded", "stationary":
 			ok = len(rest) == 0
-		case "item", "world", "screen", "entity", "effect":
+		case "item", "world", "screen", "entity", "effect", "crosshair":
 			ok = len(rest) == 1
 			if ok {
 				r.Value = rest[0]
@@ -148,10 +153,52 @@ func parseStep(a []string) (step, error) {
 		switch {
 		case n == 4 && a[1] != "entity":
 			r.At = a[1:4]
-		case n == 3 && a[1] == "entity":
-			r.Entity = a[2]
+		case n == 2 && strings.HasPrefix(a[1], "@"):
+			r.Ref = a[1]
 		default:
 			return step{}, invalid
+		}
+	case "use", "attack":
+		if n == 2 && strings.HasPrefix(a[1], "@") {
+			r.Ref = a[1]
+		} else if n != 1 {
+			return step{}, invalid
+		}
+	case "slot":
+		if n != 2 {
+			return step{}, invalid
+		}
+		if strings.HasPrefix(a[1], "@") {
+			r.Ref = a[1]
+		} else {
+			r.Slot = a[1]
+		}
+	case "click", "hover", "fill":
+		if n < 2 || !strings.HasPrefix(a[1], "@") {
+			return step{}, invalid
+		}
+		r.Ref = a[1]
+		switch a[0] {
+		case "fill":
+			if n < 3 {
+				return step{}, invalid
+			}
+			r.Text = strings.Join(a[2:], " ")
+		case "hover":
+			if n != 2 {
+				return step{}, invalid
+			}
+		case "click":
+			for _, arg := range a[2:] {
+				switch {
+				case arg == "--right" && !r.Right:
+					r.Right = true
+				case arg == "--shift" && !r.Shift:
+					r.Shift = true
+				default:
+					return step{}, invalid
+				}
+			}
 		}
 	case "move":
 		if n != 3 {
@@ -182,13 +229,11 @@ func parseStep(a []string) (step, error) {
 		}
 		r.Args = a[1:]
 	default:
-		counts := map[string]int{"snapshot": 1, "attack": 1, "use": 1, "slot": 2, "press": 2, "keydown": 2, "keyup": 2, "look": 3}
+		counts := map[string]int{"snapshot": 1, "press": 2, "keydown": 2, "keyup": 2, "look": 3}
 		if counts[a[0]] != n {
 			return step{}, invalid
 		}
 		switch a[0] {
-		case "slot":
-			r.Slot = a[1]
 		case "press", "keydown", "keyup":
 			r.Key = a[1]
 		case "look":
@@ -232,7 +277,17 @@ func (st step) publish(dir string, row object) error {
 	if !frameFile.MatchString(file) {
 		return errors.New("unexpected screenshot path")
 	}
-	if err := recording.MoveFile(filepath.Join(dir, file), st.dest); err != nil {
+	src := filepath.Join(dir, file)
+	if st.req.Annotate {
+		rows, ok := row["annotations"].([]any)
+		if !ok {
+			return errors.New("missing annotations")
+		}
+		if err := annotate(src, rows); err != nil {
+			return err
+		}
+	}
+	if err := recording.MoveFile(src, st.dest); err != nil {
 		return err
 	}
 	delete(row, "file")
@@ -254,7 +309,12 @@ func parseBatch(args []string, input io.Reader) ([]step, bool, error) {
 		line = strings.TrimSpace(line)
 		a := strings.Fields(line)
 		if len(a) > 1 && (a[0] == "command" || a[0] == "type" || a[0] == "screenshot") {
-			a = []string{a[0], strings.TrimSpace(line[len(a[0]):])}
+			rest := strings.TrimSpace(line[len(a[0]):])
+			if a[0] == "screenshot" && strings.HasSuffix(rest, " --annotate") {
+				a = []string{a[0], strings.TrimSpace(strings.TrimSuffix(rest, " --annotate")), "--annotate"}
+			} else {
+				a = []string{a[0], rest}
+			}
 		}
 		commands = append(commands, a)
 	}
