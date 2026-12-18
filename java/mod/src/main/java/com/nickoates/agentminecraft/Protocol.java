@@ -40,20 +40,38 @@ public final class Protocol {
     /** Details behind a ref such as {@code @e1}, {@code @b1}, {@code @w1} or {@code @s1}. */
     public record InspectRef(String ref) implements Command {}
 
+    public record Scan(String id, int radius, Region region) implements Command {
+        public Region bounds(int x, int y, int z) {
+            return region == null ? Region.around(x, y, z, radius) : region;
+        }
+    }
+
     public record WaitTicks(int ticks) implements Command {}
 
-    /** A state condition: ready, menu, pack, item, world, screen, entity or effect. */
-    public record WaitFor(String condition, String value, boolean gone) implements Command {}
-
-    public record WaitBlock(int x, int y, int z, String id) implements Command {}
-
-    public record WaitPosition(double x, double y, double z, double radius) implements Command {}
+    /** How long a condition wait polls before failing, unless it sets {@code --timeout}. */
+    public static final int WAIT_TIMEOUT = 60_000;
 
     /**
-     * A chat or sound event. {@code since} wins over {@code fresh}, which means since the request
-     * started. Without either, chat matches the visible history and sound the whole log.
+     * A state condition: ready, menu, pack, grounded, stationary, item, world, screen, entity or
+     * effect. {@code gone} inverts the conditions that name a value.
      */
-    public record WaitEvent(String kind, String text, Long since, boolean fresh)
+    public record WaitFor(String condition, String value, boolean gone, int timeout)
+            implements Command {}
+
+    public record WaitBlock(int x, int y, int z, String id, boolean gone, int timeout)
+            implements Command {}
+
+    public record WaitPosition(double x, double y, double z, double radius, int timeout)
+            implements Command {}
+
+    /** The next frame the game renders after the wait starts. */
+    public record WaitFrame(int timeout) implements Command {}
+
+    /**
+     * An event after {@code since}, or after the request or batch started when {@code since} is
+     * null. Chat matches a substring and sound an exact ID. Other types take no value.
+     */
+    public record WaitEvent(String type, String value, Long since, int timeout)
             implements Command {}
 
     public record KeyDown(String key) implements Command {}
@@ -87,7 +105,8 @@ public final class Protocol {
     /** The client checks names and values against its own options. */
     public record SetOption(String name, String value) implements Command {}
 
-    public record Batch(boolean bail, List<Command> steps) implements Command {}
+    /** A batch stops at the first failed step unless {@code keepGoing}. */
+    public record Batch(boolean keepGoing, List<Command> steps) implements Command {}
 
     /** A batch step that failed validation. It fails when reached, like any other step. */
     public record Invalid(RuntimeException error) implements Command {}
@@ -111,6 +130,17 @@ public final class Protocol {
     static Command decode(JsonObject o) {
         String op = text(o, "op");
         return switch (op) {
+            case "scan" -> {
+                String id = text(o, "value");
+                if (o.has("radius") && !o.has("at"))
+                    yield new Scan(id, range(text(o, "radius"), 32), null);
+                var at = o.getAsJsonArray("at");
+                if (o.has("radius") || at == null || at.size() != 6)
+                    throw new IllegalArgumentException("Expected two scan corners");
+                int[] v = new int[6];
+                for (int i = 0; i < 6; i++) v[i] = Integer.parseInt(at.get(i).getAsString());
+                yield new Scan(id, 0, new Region(v[0], v[1], v[2], v[3], v[4], v[5]));
+            }
             case "snapshot" -> new Snapshot();
             case "close" -> new Close();
             case "connect" -> new Connect(range(text(o, "port"), 65535));
@@ -183,7 +213,13 @@ public final class Protocol {
             case "batch" -> {
                 List<Command> steps = new ArrayList<>();
                 for (JsonElement e : o.getAsJsonArray("steps")) steps.add(step(e));
-                yield new Batch(flag(o, "bail"), List.copyOf(steps));
+                int scanned = 0;
+                for (Command step : steps)
+                    if (step instanceof Scan scan) scanned += scan.bounds(0, 0, 0).volume();
+                if (scanned > Region.MAX_VOLUME)
+                    throw new IllegalArgumentException(
+                            "Combined batch scans exceed " + Region.MAX_VOLUME + " blocks");
+                yield new Batch(flag(o, "continue"), List.copyOf(steps));
             }
             default -> throw new IllegalArgumentException("Unknown action");
         };
@@ -200,13 +236,35 @@ public final class Protocol {
         }
     }
 
+    /** Event types that {@code wait event} accepts. Chat and sound need a value. */
+    public static final Set<String> EVENT_TYPES =
+            Set.of(
+                    "chat",
+                    "sound",
+                    "pack",
+                    "input",
+                    "world_join",
+                    "world_leave",
+                    "entity_add",
+                    "entity_remove",
+                    "effect_add",
+                    "effect_remove");
+
     private static Command waitFor(JsonObject o) {
         String kind = text(o, "condition");
+        if (kind.equals("ticks")) {
+            if (o.has("timeout") || o.has("gone"))
+                throw new IllegalArgumentException("wait ticks takes no options");
+            return new WaitTicks(range(text(o, "ticks"), 400));
+        }
+        int timeout = o.has("timeout") ? range(text(o, "timeout"), WAIT_TIMEOUT) : WAIT_TIMEOUT;
+        boolean gone = flag(o, "gone");
+        if (gone && !List.of("item", "world", "screen", "entity", "effect", "block").contains(kind))
+            throw new IllegalArgumentException("wait " + kind + " does not accept --gone");
         return switch (kind) {
-            case "ticks" -> new WaitTicks(range(text(o, "ticks"), 400));
             case "block" -> {
                 int[] p = blockPosition(o);
-                yield new WaitBlock(p[0], p[1], p[2], text(o, "value"));
+                yield new WaitBlock(p[0], p[1], p[2], text(o, "value"), gone, timeout);
             }
             case "position" -> {
                 JsonArray at = o.getAsJsonArray("at");
@@ -215,16 +273,26 @@ public final class Protocol {
                         z = finite(at.get(2).getAsString());
                 double r = o.has("radius") ? finite(text(o, "radius")) : 0.5;
                 if (r < 0) throw new IllegalArgumentException("Negative radius");
-                yield new WaitPosition(x, y, z, r);
+                yield new WaitPosition(x, y, z, r, timeout);
             }
-            case "chat", "sound" ->
-                    new WaitEvent(
-                            kind,
-                            text(o, "value"),
-                            o.has("since") ? cursor(text(o, "since")) : null,
-                            flag(o, "new"));
-            case "ready", "menu", "pack", "item", "world", "screen", "entity", "effect" ->
-                    new WaitFor(kind, text(o, "value"), flag(o, "gone"));
+            case "frame" -> new WaitFrame(timeout);
+            case "event" -> {
+                String type = text(o, "type"), value = text(o, "value");
+                if (!EVENT_TYPES.contains(type))
+                    throw new IllegalArgumentException("Unknown event type: " + type);
+                boolean valued = type.equals("chat") || type.equals("sound");
+                if (valued == value.isEmpty())
+                    throw new IllegalArgumentException(
+                            valued
+                                    ? "Expected wait event " + type + " VALUE"
+                                    : "wait event " + type + " takes no value");
+                yield new WaitEvent(
+                        type, value, o.has("since") ? cursor(text(o, "since")) : null, timeout);
+            }
+            case "ready", "menu", "pack", "grounded", "stationary" ->
+                    new WaitFor(kind, "", false, timeout);
+            case "item", "world", "screen", "entity", "effect" ->
+                    new WaitFor(kind, text(o, "value"), gone, timeout);
             default -> throw new IllegalArgumentException("Unknown wait condition: " + kind);
         };
     }
@@ -232,6 +300,18 @@ public final class Protocol {
     /** Roughly the CLI form of a command, for error messages. */
     public static String describe(Command command) {
         return switch (command) {
+            case Scan c -> {
+                var r = c.region();
+                yield r == null
+                        ? words("scan", c.id(), "--radius", c.radius())
+                        : words(
+                                "scan",
+                                c.id(),
+                                "--from",
+                                r.x() + "," + r.y() + "," + r.z(),
+                                "--to",
+                                r.endX() + "," + r.endY() + "," + r.endZ());
+            }
             case Snapshot c -> "snapshot";
             case Close c -> "close";
             case Connect c -> "connect " + c.port();
@@ -244,16 +324,34 @@ public final class Protocol {
             case InspectBlock c -> words("inspect", c.x(), c.y(), c.z());
             case InspectRef c -> words("inspect", c.ref());
             case WaitTicks c -> words("wait ticks", c.ticks());
-            case WaitFor c -> words("wait", c.condition(), c.value(), c.gone() ? "--gone" : "");
-            case WaitBlock c -> words("wait block", c.x(), c.y(), c.z(), c.id());
+            case WaitFor c ->
+                    words("wait", c.condition(), c.value(), gone(c.gone()), timeout(c.timeout()));
+            case WaitBlock c ->
+                    words(
+                            "wait block",
+                            c.x(),
+                            c.y(),
+                            c.z(),
+                            c.id(),
+                            gone(c.gone()),
+                            timeout(c.timeout()));
             case WaitPosition c ->
-                    words("wait position", c.x(), c.y(), c.z(), "--radius", c.radius());
+                    words(
+                            "wait position",
+                            c.x(),
+                            c.y(),
+                            c.z(),
+                            "--radius",
+                            c.radius(),
+                            timeout(c.timeout()));
+            case WaitFrame c -> words("wait frame", timeout(c.timeout()));
             case WaitEvent c ->
                     words(
-                            "wait",
-                            c.kind(),
-                            c.text(),
-                            c.since() != null ? "--since " + c.since() : c.fresh() ? "--new" : "");
+                            "wait event",
+                            c.type(),
+                            c.value(),
+                            c.since() != null ? "--since " + c.since() : "",
+                            timeout(c.timeout()));
             case KeyDown c -> words("keydown", c.key());
             case KeyUp c -> words("keyup", c.key());
             case Move c -> words("move", c.key(), c.ticks());
@@ -272,6 +370,14 @@ public final class Protocol {
             case Batch c -> "batch";
             case Invalid c -> c.error().toString();
         };
+    }
+
+    private static String gone(boolean gone) {
+        return gone ? "--gone" : "";
+    }
+
+    private static String timeout(int ms) {
+        return ms == WAIT_TIMEOUT ? "" : "--timeout " + ms;
     }
 
     private static String words(Object... parts) {

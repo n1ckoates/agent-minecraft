@@ -11,10 +11,8 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -42,7 +40,6 @@ public final class Snapshot {
     /** Nearest entities listed. The rest are counted in {@code entitiesOmitted}. */
     private static final int MAX_ENTITIES = 64;
 
-    private static final int MAX_CHAT = 20;
     private static final int MAX_TEXT = 256;
 
     /** Screen text, disconnect reasons, book pages and TAB header/footer. */
@@ -277,7 +274,7 @@ public final class Snapshot {
             ItemStack stack = inventory.getItem(i);
             if (stack.isEmpty()) continue;
             JsonObject item = new JsonObject();
-            item.addProperty("slot", i + 1);
+            item.addProperty("ref", "@s" + (i + 1));
             Items.compact(item, stack);
             out.add(item);
         }
@@ -289,18 +286,6 @@ public final class Snapshot {
         JsonArray out = new JsonArray();
         if (mc.gameRenderer == null) return out;
         for (Identifier id : mc.gameRenderer.getAppliedPostEffects()) out.add(id.toString());
-        return out;
-    }
-
-    /** The newest visible chat lines, oldest first, for {@code wait chat}. */
-    static JsonArray chat(ChatComponent chat) {
-        JsonArray out = new JsonArray();
-        // Vanilla keeps the newest message first.
-        if (chat == null || !(Access.CHAT_MESSAGES.get(chat) instanceof List<?> messages))
-            return out;
-        for (int i = Math.min(messages.size(), MAX_CHAT) - 1; i >= 0; i--) {
-            if (messages.get(i) instanceof GuiMessage message) out.add(text(message.content()));
-        }
         return out;
     }
 

@@ -25,18 +25,24 @@ const help = `agent-minecraft [--session NAME] COMMAND
   dashboard start [--port PORT] | stop watch local sessions and command results
   connect 127.0.0.1[:PORT]             join trusted local server, accept its packs
   disconnect | reconnect | close       return to menu, rejoin, or quit
+  scan [ID] --radius N                 read a cube around the player (1–32)
+  scan [ID] --from X,Y,Z --to X,Y,Z    read inclusive bounds within build height
   snapshot                             compact state, refs @e entity @b block @w widget @s slot
   inspect @REF | inspect X Y Z         details behind a ref, or a client block by position
   events [--since CURSOR]              chat, sound, entity and world events since a cursor
   events clear                         clear the event history
   wait menu | ready | pack | ticks N   wait for startup, play, pack load or 1–400 ticks
-  wait item ID | world ID | screen CLASS
-  wait entity TYPE | effect ID         append --gone to wait for removal
-  wait chat TEXT | sound ID            append --new or --since CURSOR for fresh events
+  wait frame | grounded | stationary   next rendered frame, on ground, or still for a tick
+  wait item ID | world ID | screen CLASS | entity TYPE | effect ID
   wait block X Y Z ID | position X Y Z [--radius N]
+                                       item to block waits accept --gone
+  wait event chat TEXT | sound ID | TYPE
+                                       events after the request or batch began,
+                                       or after --since CURSOR
+                                       waits accept --timeout MS (default 60000)
   command 'example args'               send a server command
   look YAW PITCH | look-at X Y Z | look-at entity ID   ID or UUID from inspect @eN
-  slot 1-9 | use | attack              select hotbar slot @s1–@s9, right-click, left-click
+  slot 1-9 | use | attack              select hotbar slot 1–9, right-click, left-click
   move DIRECTION N                     hold movement for 1–400 ticks
   keydown KEY | keyup KEY | keyup all  hold or release a binding
   press KEY                            tap a key
@@ -47,7 +53,8 @@ const help = `agent-minecraft [--session NAME] COMMAND
   screenshot FILE.png                  save framebuffer
   record start FILE.mp4|FILE.webm [--fps 1-60] [--contact-sheet]
   record stop                          finalize recording
-  batch [--bail] "cmd" ...             timed steps, or JSON arrays via stdin
+  batch [--continue] "cmd" ...         timed steps, or JSON arrays via stdin;
+                                       stops at the first failure unless --continue
 Set MINECRAFT_HOME to override the launcher cache directory (absolute path).
 Default session is "default". Launch hides the window unless --headed is specified.
 `

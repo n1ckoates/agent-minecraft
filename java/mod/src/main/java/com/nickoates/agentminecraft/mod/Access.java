@@ -9,7 +9,6 @@ import java.util.UUID;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.components.BossHealthOverlay;
-import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.components.PlayerTabOverlay;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
@@ -33,7 +32,6 @@ import net.minecraft.world.item.ItemCooldowns;
 final class Access {
     private static final PrivateAccess ACCESS = new PrivateAccess();
 
-    private static final String CHAT = "chat history (wait chat)";
     private static final String TITLE = "title and action bar (snapshot.hud)";
     private static final String BOSS = "boss bars (snapshot.hud.bossBars)";
     private static final String SCREEN = "screen text and widgets (snapshot.screen)";
@@ -41,9 +39,6 @@ final class Access {
     private static final String TAB = "TAB list (snapshot.hud.tab)";
     private static final String COOLDOWN = "item cooldowns (snapshot.player.cooldowns)";
     private static final String PACKS = "server packs (snapshot.packs.server, wait pack, ready)";
-
-    static final Member CHAT_MESSAGES =
-            ACCESS.field(CHAT, ChatComponent.class, "allMessages", List.class);
 
     static final Member TITLE_TEXT = ACCESS.field(TITLE, Hud.class, "title", Component.class);
     static final Member SUBTITLE = ACCESS.field(TITLE, Hud.class, "subtitle", Component.class);

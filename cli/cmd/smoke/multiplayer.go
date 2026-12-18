@@ -25,7 +25,7 @@ func (r *runner) play() {
 		if _, err := r.call("connect", r.server); err != nil {
 			return "", fmt.Errorf("%w; log tail: %s", err, r.logTail(6))
 		}
-		if state, err = r.call("wait", "ready"); err != nil {
+		if state, err = r.waitState("ready"); err != nil {
 			return "", err
 		}
 		if str(state, "world", "dimension") == "" || str(state, "player", "name") != r.player {
@@ -58,7 +58,7 @@ func (r *runner) play() {
 		if len(entries) == 0 {
 			return "", skipf("server offered no pack")
 		}
-		o, err := r.call("wait", "pack")
+		o, err := r.waitState("pack")
 		if err != nil {
 			return "", err
 		}
@@ -137,12 +137,19 @@ func (r *runner) chat() (string, error) {
 	if rs := []rune(needle); len(rs) > 24 {
 		needle = string(rs[:24])
 	}
-	o, err := r.call("wait", "chat", needle, "--since", since)
+	o, err := r.call("wait", "event", "chat", needle, "--since", since)
 	if err != nil {
 		return "", err
 	}
-	if get(o, "matchedEvent") == nil {
-		return "", errors.New("wait chat --since returned no matchedEvent")
+	if !strings.Contains(str(o, "event", "text"), needle) || o["chat"] != nil {
+		return "", fmt.Errorf("wait event chat --since replied %s", truncate(mustJSON(o), 200))
+	}
+	// Event waits are fresh by default, so an earlier line must not match.
+	if _, err := r.refuse(r.own("wait", "event", "chat", needle, "--timeout", "500"), "Timed out"); err != nil {
+		return "", fmt.Errorf("fresh chat wait: %w", err)
+	}
+	if o, err = r.call("snapshot"); err != nil {
+		return "", err
 	}
 	if o["chat"] != nil {
 		return "", errors.New("snapshot still carries chat history")
@@ -266,9 +273,13 @@ func (r *runner) movement() (string, error) {
 	if str(below, "status") != "loaded" || str(below, "id") == "" || !strings.HasPrefix(str(below, "ref"), "@b") {
 		return "", fmt.Errorf("block under the player: %s", truncate(mustJSON(below), 200))
 	}
-	jump, err := r.batch([]string{"snapshot"}, []string{"keydown", "jump"}, []string{"wait", "ticks", "4"}, []string{"snapshot"}, []string{"keyup", "jump"}, []string{"wait", "ticks", "15"})
+	jump, err := r.batch([]string{"snapshot"}, []string{"keydown", "jump"}, []string{"wait", "ticks", "4"}, []string{"snapshot"}, []string{"keyup", "jump"},
+		[]string{"wait", "grounded", "--timeout", "3000"}, []string{"wait", "stationary", "--timeout", "3000"})
 	if err != nil {
 		return "", err
+	}
+	if _, ok := position(jump[6], "position"); !ok {
+		return "", fmt.Errorf("wait stationary replied %s", truncate(mustJSON(jump[6]), 200))
 	}
 	y0, _ := num(jump[0], "player", "position", "y")
 	y1, _ := num(jump[3], "player", "position", "y")
@@ -455,12 +466,16 @@ func (r *runner) entities() (string, error) {
 	if kind == "" || str(detail, "uuid") == "" || str(detail, "type") != kind {
 		return "", fmt.Errorf("inspect %s: %s", ref, truncate(mustJSON(detail), 300))
 	}
-	if _, err := r.call("wait", "entity", kind); err != nil {
+	found, err := r.call("wait", "entity", kind)
+	if err != nil {
 		return "", err
+	}
+	if str(found, "entity", "type") != kind {
+		return "", fmt.Errorf("wait entity replied %s", truncate(mustJSON(found), 200))
 	}
 	path := filepath.Join(r.out, "entity.png")
 	rows, err := r.batch([]string{"look-at", "entity", str(detail, "uuid")}, []string{"wait", "ticks", "4"},
-		[]string{"snapshot"}, []string{"screenshot", path})
+		[]string{"snapshot"}, []string{"wait", "frame"}, []string{"screenshot", path})
 	if err != nil {
 		return "", err
 	}
@@ -521,7 +536,7 @@ func (r *runner) reconnect() (string, error) {
 		return "", err
 	}
 	if o["menu"] != true || o["world"] != nil {
-		if o, err = r.call("wait", "menu"); err != nil {
+		if o, err = r.waitState("menu"); err != nil {
 			return "", err
 		}
 	}
@@ -534,7 +549,7 @@ func (r *runner) reconnect() (string, error) {
 	if _, err := r.call("reconnect"); err != nil {
 		return "", err
 	}
-	o, err = r.call("wait", "ready")
+	o, err = r.waitState("ready")
 	if err != nil {
 		return "", err
 	}

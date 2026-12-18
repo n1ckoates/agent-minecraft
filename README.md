@@ -81,18 +81,19 @@ Run `agent-minecraft [--session NAME] COMMAND`. Use `launch --foreground` in a p
 | `wait menu`, `wait ready`                                                     | Wait for the title screen or active play without a blocking overlay.                                                                              |
 | `wait item ID`, `wait effect ID`                                              | Match a hotbar item or model ID, or a post effect in the last frame.                                                                              |
 | `wait world ID`, `wait screen CLASS`                                          | Match the dimension ID or a screen's simple class name.                                                                                           |
-| `wait chat TEXT`                                                              | Find a case-sensitive substring in the last 20 messages. Old lines can match. Append `--new` or `--since CURSOR` for a fresh event.               |
-| `wait sound ID`                                                               | Match a sound request by exact ID. Supports the same freshness options.                                                                           |
+| `wait event chat TEXT`                                                        | Match case-sensitive chat text after the request or batch began, or after `--since CURSOR`.                                                       |
+| `wait event sound ID`, `wait event TYPE`                                      | Match a sound request by exact ID, or any event of another type such as `entity_add`.                                                             |
 | `wait pack`                                                                   | Wait for at least one server pack and all current server packs active with no loading overlay.                                                    |
-| `wait entity TYPE`                                                            | Wait for a tracked entity other than the local player, e.g. `minecraft:mannequin`. Entity and effect waits accept `--gone`.                       |
+| `wait entity TYPE`                                                            | Wait for a tracked entity other than the local player, e.g. `minecraft:mannequin`. ID waits accept `--gone`.                                      |
 | `wait block X Y Z ID`                                                         | Match a loaded block's exact ID.                                                                                                                  |
 | `wait position X Y Z [--radius N]`                                            | Wait until the player's feet are within N blocks (default 0.5).                                                                                   |
-| `wait ticks N`                                                                | Wait 1–400 client ticks. State waits check each client tick for up to 60 seconds and return the matching snapshot.                                |
+| `wait frame`, `wait grounded`, `wait stationary`                              | Wait for the next rendered frame, the player on the ground, or the player still for a tick.                                                       |
+| `wait ticks N`                                                                | Wait 1–400 client ticks. Other waits poll each tick for 60 seconds or `--timeout MS`, and return the match, not a snapshot.                       |
 | `command 'example start'`                                                     | Send a server command. A leading slash is optional. Normal permission checks apply.                                                               |
 | `look YAW PITCH`                                                              | Set absolute angles in degrees. Yaw 0 faces south, 180 north, positive pitch looks down.                                                          |
 | `look-at X Y Z`, `look-at entity ID`                                          | Aim at an exact point or the centre of an entity by network ID or UUID from `inspect @eN`. For a block centre, add 0.5 to each coordinate.        |
 | `slot N`                                                                      | Select hotbar slot 1–9. Snapshots name the hotbar `@s1` to `@s9` and omit empty slots.                                                            |
-| `batch [--bail] "step" ...`                                                   | Execute a sequence in the game. Accepts JSON on stdin when steps are omitted.                                                                     |
+| `batch [--continue] "step" ...`                                               | Execute a sequence in the game, stopping at the first failure. Accepts JSON on stdin when steps are omitted.                                      |
 | `keydown KEY`, `keyup KEY`                                                    | Hold or release a binding such as forward, back, jump, sprint, sneak, tab, use or attack. Use `keyup all` to release all held controls.           |
 | `move DIRECTION N`                                                            | Hold forward, back, left, right or jump for 1–400 ticks. Momentum can carry the player farther.                                                   |
 | `use`, `attack`                                                               | Invoke one normal right- or left-click action. Confirm outcomes through state or pixels.                                                          |
@@ -113,10 +114,10 @@ Wait for another player to appear, then capture a jump in midair:
 
 ```sh
 agent-minecraft wait entity minecraft:player
-agent-minecraft batch --bail "keydown forward" "wait ticks 4" "keydown jump" "wait ticks 3" "screenshot jump.png"
+agent-minecraft batch "keydown forward" "wait ticks 4" "keydown jump" "wait ticks 3" "screenshot jump.png"
 ```
 
-A batch runs commands in order and returns a JSON array. Instant actions can share a tick. Use `wait ticks` to give the client time to update. The batch releases any keys it pressed when it finishes.
+A batch runs commands in order, stops at the first failure and returns a JSON array. Add `--continue` to run every step. Actions acknowledge with `ok`, `tick` and the event `cursor`. Instant actions can share a tick. Use `wait ticks` to give the client time to update. The batch releases any keys it pressed when it finishes.
 
 To find changes between snapshots, save the event cursor before the action.
 
@@ -136,7 +137,7 @@ The client keeps the last 2,048 events. Check `dropped` for gaps. For entities, 
 `agent-minecraft options` lists each option with its value and limits. `options NAME VALUE` changes one and reports the new and previous values. Use `jq` to read one, e.g. `agent-minecraft options | jq .options.fov`.
 
 ```sh
-agent-minecraft batch "options hideGui true" "options perspective third_person_front" "options fov 50" "wait ticks 2" "screenshot front.png"
+agent-minecraft batch "options hideGui true" "options perspective third_person_front" "options fov 50" "wait frame" "screenshot front.png"
 ```
 
 | Option                                                                                                                                                                         | Values                                                                                                                         |
@@ -148,7 +149,7 @@ agent-minecraft batch "options hideGui true" "options perspective third_person_f
 | `language`                                                                                                                                                                     | A language code such as `fr_fr`. The step waits for the resource reload.                                                       |
 | `resolution`                                                                                                                                                                   | Framebuffer size such as `1280x720`, which screenshots and recordings use. High-density displays round to whole window points. |
 
-Options change through the game's own settings, so they apply as if chosen in the options screens. Invalid values fail without changing anything. A server can still limit the effective render distance. Let a frame render with `wait ticks` before a screenshot.
+Options change through the game's own settings, so they apply as if chosen in the options screens. Invalid values fail without changing anything. A server can still limit the effective render distance. Let a frame render with `wait frame` before a screenshot.
 
 The client saves changed game options and language to `options.txt` in the session's game directory, so they carry over when the same session relaunches. `hideGui`, `perspective` and `resolution` reset on launch. `resolution` cannot change during a recording.
 
@@ -170,6 +171,19 @@ Stop recording before closing the client. Use FFmpeg with libx264 for MP4 or lib
 
 </details>
 
+### Scan a region
+
+```sh
+agent-minecraft scan chest --radius 8
+agent-minecraft scan --from -4,60,2 --to 4,68,10
+```
+
+A radius of 1–32 reads a cube around the block containing the player's feet. Explicit corners are inclusive. Scans skip layers outside the dimension’s build height. `from` and `to` give the scanned bounds, or `null` if the entire region is above or below the world.
+
+Scans read the client's loaded blocks, even behind walls. Give a block ID to limit the output to its states. Scans never request missing chunks.
+
+Each row in `runs` is `[x,y,z,length,paletteIndex]`. Starting at that position, move along +X for `length` blocks with the same state in `palette`. Index `-1` marks positions in unloaded chunks. With an ID filter, unknown positions count toward `unknown` but have no runs. Check `unknown` before concluding an area is empty. `matched` counts individual known blocks included in the result. The 274,625-position limit applies to requested bounds across all steps before clipping. Narrow the region or supply an ID if a single scan exceeds 16,384 runs.
+
 ## Multiplayer
 
 Give each player a unique session and player name. Both clients can join the same local server, with independent controls, inventories and camera views.
@@ -177,7 +191,7 @@ Give each player a unique session and player name. Both clients can join the sam
 <details>
 <summary>Compare two players’ perspectives</summary>
 
-This example uses `jq` to find each player’s entity UUID. Start with a local server where the two players spawn within sight of each other.
+This example uses `jq` to find each player’s entity ID. Start with a local server where the two players spawn within sight of each other.
 
 ```sh
 agent-minecraft --session scout launch --player Scout
@@ -186,11 +200,9 @@ agent-minecraft --session scout connect 127.0.0.1:25565
 agent-minecraft --session guide connect 127.0.0.1:25565
 
 guide=$(agent-minecraft --session scout wait entity minecraft:player |
-  jq -r '.entities[] | select(.name == "Guide") | .ref')
-guide=$(agent-minecraft --session scout inspect "$guide" | jq -r .uuid)
+  jq -r '.entity | select(.name == "Guide") | .id')
 scout=$(agent-minecraft --session guide wait entity minecraft:player |
-  jq -r '.entities[] | select(.name == "Scout") | .ref')
-scout=$(agent-minecraft --session guide inspect "$scout" | jq -r .uuid)
+  jq -r '.entity | select(.name == "Scout") | .id')
 agent-minecraft --session scout look-at entity "$guide"
 agent-minecraft --session guide look-at entity "$scout"
 

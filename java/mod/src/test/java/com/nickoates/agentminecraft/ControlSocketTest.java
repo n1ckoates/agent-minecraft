@@ -73,11 +73,11 @@ class ControlSocketTest {
         for (int i = 0; i < 100 && !Files.exists(socket); i++) Thread.sleep(20);
 
         assertEquals(
-                "{\"command\":\"wait chat hello --new\"}",
+                "{\"command\":\"wait event chat hello\"}",
                 send(
                         socket,
-                        "{\"v\":3,\"op\":\"wait\",\"condition\":\"chat\","
-                                + "\"value\":\"hello\",\"new\":true}"));
+                        "{\"v\":3,\"op\":\"wait\",\"condition\":\"event\","
+                                + "\"type\":\"chat\",\"value\":\"hello\"}"));
         assertEquals(
                 "{\"error\":\"java.lang.IllegalArgumentException: Expected 1 to 9\"}",
                 send(socket, "{\"v\":3,\"op\":\"slot\",\"slot\":\"10\"}"));

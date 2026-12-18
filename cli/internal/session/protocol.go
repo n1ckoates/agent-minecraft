@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// protocolVersion is the typed request format. Clients from earlier releases
+// protocolVersion is the typed request format. Clients from other releases
 // reject it, so close them before upgrading.
 const protocolVersion = 3
 
@@ -32,8 +32,9 @@ type request struct {
 	Entity       string    `json:"entity,omitempty"`
 	Ref          string    `json:"ref,omitempty"`
 	Radius       string    `json:"radius,omitempty"`
+	Type         string    `json:"type,omitempty"`
 	Since        string    `json:"since,omitempty"`
-	New          bool      `json:"new,omitempty"`
+	Timeout      string    `json:"timeout,omitempty"`
 	Gone         bool      `json:"gone,omitempty"`
 	Clear        bool      `json:"clear,omitempty"`
 	Args         []string  `json:"args,omitempty"`
@@ -41,7 +42,7 @@ type request struct {
 	Path         string    `json:"path,omitempty"`
 	FPS          string    `json:"fps,omitempty"`
 	ContactSheet bool      `json:"contactSheet,omitempty"`
-	Bail         bool      `json:"bail,omitempty"`
+	Continue     bool      `json:"continue,omitempty"`
 	Steps        []request `json:"steps,omitempty"`
 }
 

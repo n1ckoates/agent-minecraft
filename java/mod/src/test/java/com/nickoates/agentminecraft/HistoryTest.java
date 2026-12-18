@@ -18,6 +18,8 @@ class HistoryTest {
         assertEquals(2, h.read(1).getAsJsonArray("events").size());
         assertEquals(3, h.match(2, "chat", "same").get("seq").getAsLong());
         assertNull(h.match(3, "chat", "same"));
+        assertEquals(2, h.match(0, "chat", "").get("seq").getAsLong());
+        assertNull(h.match(0, "sound", ""));
         assertThrows(IllegalArgumentException.class, () -> h.read(4));
         h.clear();
         assertEquals(3, h.cursor());
