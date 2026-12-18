@@ -1,4 +1,6 @@
 [
+  {"cli":["scan","chest","--radius","8"],"request":{"op":"scan","radius":"8","value":"chest"},"command":"scan chest --radius 8"},
+  {"cli":["scan","--from","-1,0,2","--to","2,4,7"],"request":{"op":"scan","at":["-1","0","2","2","4","7"]},"command":"scan --from -1,0,2 --to 2,4,7"},
   {"cli": ["snapshot"], "request": {"op": "snapshot"}, "command": "snapshot"},
   {"request": {"op": "close"}, "command": "close"},
   {"request": {"op": "disconnect"}, "command": "disconnect"},

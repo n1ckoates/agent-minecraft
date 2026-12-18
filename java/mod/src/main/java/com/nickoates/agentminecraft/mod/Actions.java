@@ -93,6 +93,9 @@ final class Actions {
             }
             switch (command) {
                 case Invalid c -> throw c.error();
+                case Scan c -> {
+                    return response(BlockScan.read(mc, c));
+                }
                 case Protocol.Snapshot c -> {
                     return CompletableFuture.completedFuture(snapshot(mc));
                 }

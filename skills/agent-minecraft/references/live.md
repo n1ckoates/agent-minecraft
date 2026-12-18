@@ -35,6 +35,8 @@ agent-minecraft --session scout screenshot build/scout.png
 
 ## Inspect and interact
 
+- Discover blocks with `scan chest --radius 8` or `scan --from -4,60,2 --to 4,68,10`. Runs are `[x,y,z,lengthAlongX,paletteIndex]`. Scans skip layers outside build height. Index -1 and `unknown` only refer to unloaded chunks. Loaded blocks may be behind walls or out of reach.
+
 - Read `camera`, `crosshair`, `tabList.entries`, `inventory`, `packs`, `screenText`, `container` and `book` from `snapshot`. Use `jq` to select fields. Check `inFrustum` and projected `screen` coordinates, then verify pixels.
 - Use `block X Y Z` for the loaded state. Try `wait block 10 64 2 minecraft:stone`, `wait position 10 65 2 --radius 1`, `wait entity minecraft:mannequin` or `wait effect demo:flash --gone`. Use `wait grounded` or `wait stationary` after movement and `wait frame` before a screenshot that must show the latest state. Aim using `look-at entity ID` or `look-at X Y Z`. Allow a frame or two before clicking.
 - Use `press inventory`, `wait screen InventoryScreen`, `mouse click left X Y`, `type TEXT` and `press Escape` for in-game GUIs. Read GUI coordinates from `screenText.widgets`, or add `--px` for screenshot coordinates. Use `keydown tab` for sustained inputs.

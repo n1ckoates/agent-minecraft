@@ -36,6 +36,12 @@ public final class Protocol {
 
     public record Block(int x, int y, int z) implements Command {}
 
+    public record Scan(String id, int radius, Region region) implements Command {
+        public Region bounds(int x, int y, int z) {
+            return region == null ? Region.around(x, y, z, radius) : region;
+        }
+    }
+
     public record WaitTicks(int ticks) implements Command {}
 
     /** How long a condition wait polls before failing, unless it sets {@code --timeout}. */
@@ -120,6 +126,17 @@ public final class Protocol {
     static Command decode(JsonObject o) {
         String op = text(o, "op");
         return switch (op) {
+            case "scan" -> {
+                String id = text(o, "value");
+                if (o.has("radius") && !o.has("at"))
+                    yield new Scan(id, range(text(o, "radius"), 32), null);
+                var at = o.getAsJsonArray("at");
+                if (o.has("radius") || at == null || at.size() != 6)
+                    throw new IllegalArgumentException("Expected two scan corners");
+                int[] v = new int[6];
+                for (int i = 0; i < 6; i++) v[i] = Integer.parseInt(at.get(i).getAsString());
+                yield new Scan(id, 0, new Region(v[0], v[1], v[2], v[3], v[4], v[5]));
+            }
             case "snapshot" -> new Snapshot();
             case "close" -> new Close();
             case "connect" -> new Connect(range(text(o, "port"), 65535));
@@ -185,6 +202,12 @@ public final class Protocol {
             case "batch" -> {
                 List<Command> steps = new ArrayList<>();
                 for (JsonElement e : o.getAsJsonArray("steps")) steps.add(step(e));
+                int scanned = 0;
+                for (Command step : steps)
+                    if (step instanceof Scan scan) scanned += scan.bounds(0, 0, 0).volume();
+                if (scanned > Region.MAX_VOLUME)
+                    throw new IllegalArgumentException(
+                            "Combined batch scans exceed " + Region.MAX_VOLUME + " blocks");
                 yield new Batch(flag(o, "continue"), List.copyOf(steps));
             }
             default -> throw new IllegalArgumentException("Unknown action");
@@ -266,6 +289,18 @@ public final class Protocol {
     /** Roughly the CLI form of a command, for error messages. */
     public static String describe(Command command) {
         return switch (command) {
+            case Scan c -> {
+                var r = c.region();
+                yield r == null
+                        ? words("scan", c.id(), "--radius", c.radius())
+                        : words(
+                                "scan",
+                                c.id(),
+                                "--from",
+                                r.x() + "," + r.y() + "," + r.z(),
+                                "--to",
+                                r.endX() + "," + r.endY() + "," + r.endZ());
+            }
             case Snapshot c -> "snapshot";
             case Close c -> "close";
             case Connect c -> "connect " + c.port();
