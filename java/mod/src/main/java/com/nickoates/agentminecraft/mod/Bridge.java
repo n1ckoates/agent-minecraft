@@ -21,10 +21,16 @@ public final class Bridge {
     private static Path socket;
     private static Sequence active;
     static long tick;
+
+    /** Frames submitted to the GPU since launch. */
+    static long frames;
+
     static long quitAt = Long.MAX_VALUE;
 
     public static void render(Minecraft mc) {
+        frames++;
         Actions.render(mc);
+        LiveView.render(mc);
     }
 
     static Path directory() {
@@ -38,6 +44,7 @@ public final class Bridge {
             // Fail before accepting commands rather than reporting moved members as null.
             Access.require();
             socket = Path.of(location);
+            LiveView.start(socket.resolveSibling("view.sock"));
             var control =
                     new ControlSocket(pending, Duration.ofSeconds(65), Duration.ofSeconds(130));
             Thread.ofPlatform()
@@ -87,15 +94,15 @@ public final class Bridge {
     }
 
     /**
-     * Advances through consecutive steps in one tick. A single command is a one-step sequence that
-     * always bails. A batch releases the keys and buttons it pressed when it finishes.
+     * Advances through consecutive steps in one tick. A batch stops at the first failure unless it
+     * continues past failures. It releases the keys and buttons it pressed when it finishes.
      */
     private static final class Sequence {
         final Request request;
         final long startCursor = Events.log.cursor();
         final Set<String> inheritedButtons = Set.copyOf(Inputs.held());
         final Set<String> inherited = Actions.heldKeys();
-        final boolean batch, bail;
+        final boolean batch, keepGoing;
         final List<Command> steps;
         final List<CompletableFuture<JsonObject>> results = new ArrayList<>();
         final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(120);
@@ -106,11 +113,11 @@ public final class Bridge {
             request = r;
             if (r.command() instanceof Batch b) {
                 batch = true;
-                bail = b.bail();
+                keepGoing = b.keepGoing();
                 steps = b.steps();
             } else {
                 batch = false;
-                bail = true;
+                keepGoing = false;
                 steps = List.of(r.command());
             }
         }
@@ -131,7 +138,7 @@ public final class Bridge {
                     failure.addProperty("tick", tick);
                     failure.addProperty("error", e.toString());
                     results.add(CompletableFuture.completedFuture(failure));
-                    if (bail || System.nanoTime() > deadline) break;
+                    if (!keepGoing || System.nanoTime() > deadline) break;
                 }
                 index++;
                 step = null;

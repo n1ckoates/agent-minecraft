@@ -35,63 +35,97 @@ class ProtocolTest {
     void requestsBecomeTypedCommands() {
         assertEquals(
                 new Batch(
-                        true,
+                        false,
                         List.of(
-                                new WaitEvent("chat", "first round", null, true),
-                                new WaitEvent("sound", "demo:toast", 7L, false),
-                                new WaitPosition(0.5, 64, 0.5, 0.5),
+                                new WaitEvent("chat", "first round", null, 60_000),
+                                new WaitEvent("sound", "demo:toast", 7L, 60_000),
+                                new WaitEvent("entity_remove", "", null, 250),
+                                new WaitPosition(0.5, 64, 0.5, 0.5, 60_000),
+                                new WaitFor("stationary", "", false, 60_000),
+                                new WaitFrame(60_000),
                                 new Move("forward", 20),
                                 new LookAtEntity("42"))),
                 Protocol.parse(
                         """
-                        {"v":2,"op":"batch","bail":true,"steps":[
-                          {"op":"wait","condition":"chat","value":"first round","new":true},
-                          {"op":"wait","condition":"sound","value":"demo:toast","since":"7"},
+                        {"v":3,"op":"batch","steps":[
+                          {"op":"wait","condition":"event","type":"chat","value":"first round"},
+                          {"op":"wait","condition":"event","type":"sound","value":"demo:toast","since":"7"},
+                          {"op":"wait","condition":"event","type":"entity_remove","timeout":"250"},
                           {"op":"wait","condition":"position","at":["0.5","64","0.5"]},
+                          {"op":"wait","condition":"stationary"},
+                          {"op":"wait","condition":"frame"},
                           {"op":"move","key":"forward","ticks":20},
                           {"op":"look-at","entity":"42"}]}
                         """));
         assertEquals(
                 new StartRecording("/tmp/a.mp4", 30, false),
-                parse("{'v':2,'op':'record','action':'start','path':'/tmp/a.mp4','fps':'30'}"));
-        assertEquals(new Events(-1, true), parse("{'v':2,'op':'events','clear':true}"));
-        assertEquals(new Events(12, false), parse("{'v':2,'op':'events','since':'12'}"));
+                parse("{'v':3,'op':'record','action':'start','path':'/tmp/a.mp4','fps':'30'}"));
+        assertEquals(new Events(-1, true), parse("{'v':3,'op':'events','clear':true}"));
+        assertEquals(new Events(12, false), parse("{'v':3,'op':'events','since':'12'}"));
         assertEquals(
-                "wait chat hi --since 4", Protocol.describe(new WaitEvent("chat", "hi", 4L, true)));
+                new SetOption("perspective", "third_person_back"),
+                parse("{'v':3,'op':'options','name':'perspective','value':'third_person_back'}"));
+        assertEquals(
+                "wait event chat hi --since 4 --timeout 10",
+                Protocol.describe(new WaitEvent("chat", "hi", 4L, 10)));
     }
 
     @Test
     void gameRulesFailWithTheClientMessages() {
         String[][] cases = {
-            {"IllegalArgumentException: Expected 1 to 9", "{'v':2,'op':'slot','slot':'10'}"},
+            {"IllegalArgumentException: Expected 1 to 9", "{'v':3,'op':'slot','slot':'10'}"},
             {
                 "IllegalArgumentException: Expected 1 to 400",
-                "{'v':2,'op':'wait','condition':'ticks','ticks':'401'}"
+                "{'v':3,'op':'wait','condition':'ticks','ticks':'401'}"
             },
-            {"IllegalArgumentException: Expected 1 to 65535", "{'v':2,'op':'connect','port':'0'}"},
+            {"IllegalArgumentException: Expected 1 to 65535", "{'v':3,'op':'connect','port':'0'}"},
             {
                 "IllegalArgumentException: Expected finite yaw and pitch in [-90,90]",
-                "{'v':2,'op':'look','yaw':'0','pitch':'91'}"
+                "{'v':3,'op':'look','yaw':'0','pitch':'91'}"
             },
             {
                 "IllegalArgumentException: Expected look-at X Y Z or look-at entity ID",
-                "{'v':2,'op':'look-at','at':['1','NaN','3']}"
+                "{'v':3,'op':'look-at','at':['1','NaN','3']}"
             },
             {
                 "IllegalArgumentException: Negative radius",
-                "{'v':2,'op':'wait','condition':'position','at':['0','0','0'],'radius':'-1'}"
+                "{'v':3,'op':'wait','condition':'position','at':['0','0','0'],'radius':'-1'}"
             },
             {
                 "IllegalArgumentException: Negative event cursor",
-                "{'v':2,'op':'events','since':'-1'}"
+                "{'v':3,'op':'events','since':'-1'}"
             },
-            {"NumberFormatException: For input string: \"x\"", "{'v':2,'op':'slot','slot':'x'}"},
-            {"IllegalArgumentException: Unknown action", "{'v':2,'op':'fly'}"},
+            {"NumberFormatException: For input string: \"x\"", "{'v':3,'op':'slot','slot':'x'}"},
+            {"IllegalArgumentException: Unknown action", "{'v':3,'op':'fly'}"},
+            {
+                "IllegalArgumentException: Expected options or options NAME VALUE",
+                "{'v':3,'op':'options','name':'fov'}"
+            },
             {
                 "IllegalArgumentException: Unknown wait condition: rain",
-                "{'v':2,'op':'wait','condition':'rain'}"
+                "{'v':3,'op':'wait','condition':'rain'}"
             },
-            {"IllegalArgumentException: Unsupported protocol version 3", "{'v':3,'op':'use'}"},
+            {"IllegalArgumentException: Unsupported protocol version 2", "{'v':2,'op':'use'}"},
+            {
+                "IllegalArgumentException: Expected 1 to 60000",
+                "{'v':3,'op':'wait','condition':'frame','timeout':'60001'}"
+            },
+            {
+                "IllegalArgumentException: wait ready does not accept --gone",
+                "{'v':3,'op':'wait','condition':'ready','gone':true}"
+            },
+            {
+                "IllegalArgumentException: Unknown event type: rain",
+                "{'v':3,'op':'wait','condition':'event','type':'rain'}"
+            },
+            {
+                "IllegalArgumentException: Expected wait event chat VALUE",
+                "{'v':3,'op':'wait','condition':'event','type':'chat'}"
+            },
+            {
+                "IllegalArgumentException: wait event pack takes no value",
+                "{'v':3,'op':'wait','condition':'event','type':'pack','value':'x'}"
+            },
             {"IllegalArgumentException: Unsupported protocol version 0", "{'op':'use'}"},
             {"IllegalArgumentException: Expected a typed request", "['slot','3']"},
         };
@@ -105,10 +139,10 @@ class ProtocolTest {
     @Test
     void invalidBatchStepsFailInPlace() {
         String line =
-                "{'v':2,'op':'batch','steps':[{'op':'use'},{'op':'slot','slot':'0'},"
+                "{'v':3,'op':'batch','steps':[{'op':'use'},{'op':'slot','slot':'0'},"
                         + "{'op':'batch','steps':[]},['use']]}";
         var batch = assertInstanceOf(Batch.class, parse(line));
-        assertFalse(batch.bail());
+        assertFalse(batch.keepGoing());
         assertEquals(new Use(), batch.steps().get(0));
         String[] errors = {
             "java.lang.IllegalArgumentException: Expected 1 to 9",

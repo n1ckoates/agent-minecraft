@@ -7,6 +7,7 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -74,6 +75,9 @@ final class Actions {
         private boolean connecting, leaving;
         private long due, conditionDeadline;
         private String moving;
+        private Waits waiting;
+        private JsonElement previous;
+        private BooleanSupplier settled;
 
         Step(Command command, long startCursor) {
             this.command = command;
@@ -136,13 +140,10 @@ final class Actions {
                     due = Bridge.tick + c.ticks();
                     return null;
                 }
-                case WaitFor _, WaitBlock _, WaitPosition _, WaitEvent _ -> {
-                    JsonObject extra = new JsonObject();
-                    if (Waits.matches(mc, command, startCursor, extra)) {
-                        var state = snapshot(mc);
-                        for (var e : extra.entrySet()) state.add(e.getKey(), e.getValue());
-                        return response(state);
-                    }
+                case WaitFor _, WaitBlock _, WaitPosition _, WaitFrame _, WaitEvent _ -> {
+                    if (waiting == null) waiting = new Waits(command, startCursor);
+                    JsonObject reply = waiting.poll(mc);
+                    if (reply != null) return CompletableFuture.completedFuture(reply);
                     return pending(mc);
                 }
                 case KeyUp c -> {
@@ -157,6 +158,21 @@ final class Actions {
                 case Connect _, Reconnect _, Disconnect _ -> {
                     return join(mc);
                 }
+                case ListOptions c -> {
+                    return response(Settings.list(mc));
+                }
+                case SetOption c -> {
+                    if (settled == null) {
+                        previous = Settings.value(mc, c.name());
+                        settled = Settings.set(mc, c.name(), c.value(), video != null);
+                    }
+                    if (!settled.getAsBoolean()) return pending(mc);
+                    JsonObject reply = new JsonObject();
+                    reply.addProperty("name", c.name());
+                    reply.add("value", Settings.value(mc, c.name()));
+                    reply.add("previous", previous);
+                    return ack(reply);
+                }
                 default -> {}
             }
             if (mc.gui.overlay() != null
@@ -165,15 +181,15 @@ final class Actions {
             if (mc.level != null) {
                 switch (command) {
                     case Press c -> {
-                        return response(Inputs.execute(mc, new String[] {"press", c.key()}));
+                        return ack(Inputs.execute(mc, new String[] {"press", c.key()}));
                     }
                     case Type c -> {
-                        return response(Inputs.execute(mc, new String[] {"type", c.text()}));
+                        return ack(Inputs.execute(mc, new String[] {"type", c.text()}));
                     }
                     case Mouse c -> {
                         List<String> args = new ArrayList<>(c.args());
                         args.addFirst("mouse");
-                        return response(Inputs.execute(mc, args.toArray(String[]::new)));
+                        return ack(Inputs.execute(mc, args.toArray(String[]::new)));
                     }
                     default -> {}
                 }
@@ -271,8 +287,10 @@ final class Actions {
 
         private CompletableFuture<JsonObject> pending(Minecraft mc) throws TimeoutException {
             checkConnection(mc);
-            if (conditionDeadline == 0)
-                conditionDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+            if (conditionDeadline == 0) {
+                long ms = waiting != null ? Waits.timeout(command) : Protocol.WAIT_TIMEOUT;
+                conditionDeadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(ms);
+            }
             if (System.nanoTime() > conditionDeadline)
                 throw new TimeoutException(
                         "Timed out: "
@@ -290,10 +308,18 @@ final class Actions {
         return CompletableFuture.completedFuture(result);
     }
 
+    static CompletableFuture<JsonObject> ack(JsonObject result) {
+        result.addProperty("tick", Bridge.tick);
+        result.addProperty("cursor", Events.log.cursor());
+        return CompletableFuture.completedFuture(result);
+    }
+
+    /** Acknowledges an action with its tick and the event cursor after it. */
     static CompletableFuture<JsonObject> done() {
         JsonObject reply = new JsonObject();
         reply.addProperty("ok", true);
         reply.addProperty("tick", Bridge.tick);
+        reply.addProperty("cursor", Events.log.cursor());
         return CompletableFuture.completedFuture(reply);
     }
 
@@ -302,7 +328,7 @@ final class Actions {
             throw new IllegalStateException(
                     "Too many outstanding screenshots. Space them out with wait ticks or use"
                             + " record.");
-        long frameTick = Bridge.tick;
+        long frameTick = Bridge.tick, frameCursor = Events.log.cursor();
         Path dir = Bridge.directory();
         var result = new CompletableFuture<JsonObject>();
         captures.incrementAndGet();
@@ -313,6 +339,7 @@ final class Actions {
                         Thread.startVirtualThread(() -> {
                             JsonObject row = new JsonObject();
                             row.addProperty("tick", frameTick);
+                            row.addProperty("cursor", frameCursor);
                             try (image) {
                                 Path file = Files.createTempFile(dir, "frame-", ".png");
                                 image.writeToFile(file);

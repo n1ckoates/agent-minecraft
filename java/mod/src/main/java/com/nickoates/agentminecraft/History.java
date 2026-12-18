@@ -43,15 +43,20 @@ public final class History {
         return result;
     }
 
-    public synchronized JsonObject match(long since, String kind, String value) {
+    /**
+     * The earliest event after {@code since} with this type. Chat matches a substring of its text,
+     * sound its exact ID, and an empty value any event of the type.
+     */
+    public synchronized JsonObject match(long since, String type, String value) {
         validate(since);
-        for (var it = rows.descendingIterator(); it.hasNext(); ) {
-            JsonObject row = it.next();
-            if (row.get("seq").getAsLong() <= since) break;
-            if (!kind.equals(row.get("type").getAsString())) continue;
-            if (kind.equals("chat")
-                    ? row.get("text").getAsString().contains(value)
-                    : row.get("id").getAsString().equals(value)) return row;
+        for (var row : rows) {
+            if (row.get("seq").getAsLong() <= since) continue;
+            if (!type.equals(row.get("type").getAsString())) continue;
+            if (value.isEmpty()
+                    || (type.equals("chat")
+                            ? row.get("text").getAsString().contains(value)
+                            : row.has("id") && row.get("id").getAsString().equals(value)))
+                return row;
         }
         return null;
     }
