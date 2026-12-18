@@ -38,7 +38,8 @@ agent-minecraft --session scout screenshot build/scout.png
 - Discover blocks with `scan chest --radius 8` or `scan --from -4,60,2 --to 4,68,10`. Runs are `[x,y,z,lengthAlongX,paletteIndex]`. Scans skip layers outside build height. Index -1 and `unknown` only refer to unloaded chunks. Loaded blocks may be behind walls or out of reach.
 - Start with `snapshot` and use `inspect` on a ref when you need details such as an item tooltip or entity equipment. After a reconnect or screen change, get fresh refs from a new snapshot.
 - An entity with `visible: true` can be behind the camera. Check its `screen` coordinates and verify the screenshot.
-- For GUI clicks, use the centre of the widget or slot bounds. Use `--px` only for coordinates taken from a screenshot. Check `screen.carried` after moving a stack.
+- Use refs from the current screen for GUI actions. If you need to see which ref to click, take a screenshot with `--annotate`. Check `screen.carried` after moving a stack.
+- Targeted actions aim at the centre. If it’s blocked, reposition or aim at an exposed point and confirm the target before clicking.
 - Use one event stream per session. Inspect `dropped` for gaps. Sound events are playback requests, including on muted clients. Entity and effect changes are sampled each tick. The cursor resets on relaunch.
 
 ```sh

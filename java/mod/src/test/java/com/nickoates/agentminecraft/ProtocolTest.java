@@ -44,7 +44,7 @@ class ProtocolTest {
                                 new WaitFor("stationary", "", false, 60_000),
                                 new WaitFrame(60_000),
                                 new Move("forward", 20),
-                                new LookAtEntity("42"))),
+                                new Target("look-at", "@e42"))),
                 Protocol.parse(
                         """
                         {"v":3,"op":"batch","steps":[
@@ -55,7 +55,7 @@ class ProtocolTest {
                           {"op":"wait","condition":"stationary"},
                           {"op":"wait","condition":"frame"},
                           {"op":"move","key":"forward","ticks":20},
-                          {"op":"look-at","entity":"42"}]}
+                          {"op":"look-at","ref":"@e42"}]}
                         """));
         assertEquals(
                 new StartRecording("/tmp/a.mp4", 30, false),
@@ -84,7 +84,7 @@ class ProtocolTest {
                 "{'v':3,'op':'look','yaw':'0','pitch':'91'}"
             },
             {
-                "IllegalArgumentException: Expected look-at X Y Z or look-at entity ID",
+                "IllegalArgumentException: Expected look-at X Y Z or look-at @ref",
                 "{'v':3,'op':'look-at','at':['1','NaN','3']}"
             },
             {

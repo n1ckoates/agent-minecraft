@@ -6,7 +6,6 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -310,21 +309,8 @@ final class WorldView {
         return property.getName(state.getValue(property));
     }
 
-    // Aiming
-
-    /** Aims at {@code point}, or at the centre of the entity with network ID or UUID {@code id}. */
-    @SuppressWarnings("ReferenceEquality") // Entity.equals only compares network IDs.
-    static void lookAt(Minecraft mc, Vec3 point, String id) {
+    static void lookAt(Minecraft mc, Vec3 target) {
         LocalPlayer player = mc.player;
-        if (player == null || mc.level == null)
-            throw new IllegalStateException("No player in a world");
-        Vec3 target = point;
-        if (target == null) {
-            Entity found = findEntity(mc.level, id);
-            if (found == null) throw new IllegalArgumentException("No tracked entity " + id);
-            if (found == player) throw new IllegalArgumentException("Cannot look at yourself");
-            target = found.getBoundingBox().getCenter();
-        }
         Vec3 eye = player.getEyePosition();
         double dx = target.x - eye.x, dy = target.y - eye.y, dz = target.z - eye.z;
         double horizontal = Math.sqrt(dx * dx + dz * dz);
@@ -334,23 +320,5 @@ final class WorldView {
         float pitch = Math.clamp((float) -Math.toDegrees(Math.atan2(dy, horizontal)), -90f, 90f);
         player.setYRot(yaw);
         player.setXRot(pitch);
-    }
-
-    /** Integer network id, or a UUID among tracked entities. */
-    private static Entity findEntity(ClientLevel level, String id) {
-        try {
-            return level.getEntity(Integer.parseInt(id));
-        } catch (NumberFormatException notInteger) {
-            UUID uuid;
-            try {
-                uuid = UUID.fromString(id);
-            } catch (IllegalArgumentException invalid) {
-                throw new IllegalArgumentException("Expected an entity id or UUID: " + id);
-            }
-            for (Entity entity : level.entitiesForRendering()) {
-                if (entity != null && uuid.equals(entity.getUUID())) return entity;
-            }
-            return null;
-        }
     }
 }

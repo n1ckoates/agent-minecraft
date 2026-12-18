@@ -76,19 +76,6 @@ public final class Snapshot {
         return WorldView.block(mc, x, y, z);
     }
 
-    /**
-     * Turn the local player toward a point or tracked entity. Accepts {@code look-at X Y Z} with
-     * world coordinates, or {@code look-at entity ID} with a network entity id or UUID, aiming at
-     * its bounding-box centre from the eyes. The crosshair target updates on the next rendered
-     * frame; read it from a later snapshot.
-     *
-     * @throws IllegalArgumentException for malformed arguments or an unknown entity
-     * @throws IllegalStateException without a player in a world
-     */
-    public static void lookAt(Minecraft mc, Vec3 point, String entity) {
-        WorldView.lookAt(mc, point, entity);
-    }
-
     private static JsonElement world(ClientLevel level, LocalPlayer player) {
         if (level == null) return JsonNull.INSTANCE;
         JsonObject out = new JsonObject();

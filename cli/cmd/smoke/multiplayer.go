@@ -399,9 +399,27 @@ func (r *runner) inventory() (string, error) {
 	if target == nil {
 		return "", warnf("%s has no occupied player slots; pointer moved to %s,%s", screen, X, Y)
 	}
+	path := filepath.Join(r.out, "inventory-refs.png")
+	shot, err := r.call("screenshot", path, "--annotate")
+	if err != nil {
+		return "", err
+	}
+	r.artifact(path)
+	labelled := false
+	for _, row := range objects(shot, "annotations") {
+		if str(row, "ref") == str(target, "ref") {
+			labelled = true
+		}
+	}
+	if !labelled {
+		return "", fmt.Errorf("no label for %s in inventory capture", str(target, "ref"))
+	}
+	if _, err := r.call("hover", str(target, "ref")); err != nil {
+		return "", err
+	}
 	// Check local click handling immediately, before a server that locks the
 	// inventory can undo the move. Space clicks to avoid a double-click.
-	rows, err = r.batch([]string{"mouse", "click", "left", X, Y}, []string{"snapshot"},
+	rows, err = r.batch([]string{"click", str(target, "ref")}, []string{"snapshot"},
 		[]string{"wait", "ticks", "6"}, []string{"mouse", "click", "left", X, Y}, []string{"wait", "ticks", "4"}, []string{"snapshot"})
 	if err != nil {
 		return "", err
@@ -474,7 +492,7 @@ func (r *runner) entities() (string, error) {
 		return "", fmt.Errorf("wait entity replied %s", truncate(mustJSON(found), 200))
 	}
 	path := filepath.Join(r.out, "entity.png")
-	rows, err := r.batch([]string{"look-at", "entity", str(detail, "uuid")}, []string{"wait", "ticks", "4"},
+	rows, err := r.batch([]string{"look-at", ref}, []string{"wait", "ticks", "4"},
 		[]string{"snapshot"}, []string{"wait", "frame"}, []string{"screenshot", path})
 	if err != nil {
 		return "", err
