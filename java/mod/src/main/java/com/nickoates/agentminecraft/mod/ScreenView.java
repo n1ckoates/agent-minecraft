@@ -4,15 +4,16 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
-import java.util.Collections;
-import java.util.IdentityHashMap;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
+import java.util.Map;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineEditBox;
-import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
@@ -31,32 +32,28 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
-/**
- * Text and contents of the open screen, the player's inventory and books. Call only on the game
- * thread.
- */
+/** The open screen, its widgets and slots, and the player's inventory. Game thread only. */
 final class ScreenView {
     private static final int MAX_WIDGETS = 128;
 
     private ScreenView() {}
 
-    /** Accessible text of the open screen, or null without one. */
-    static JsonElement screenText(Screen screen) {
+    /** The open screen, or null. {@code shown} holds its visible widgets. */
+    static JsonElement screen(Minecraft mc, Screen screen, List<AbstractWidget> shown) {
         if (screen == null) return JsonNull.INSTANCE;
         JsonObject out = new JsonObject();
         out.addProperty("class", Snapshot.className(screen));
-        Snapshot.string(out, "title", Snapshot.longText(screen.getTitle()));
+        optional(out, "title", Snapshot.longText(screen.getTitle()));
 
         if (screen instanceof DisconnectedScreen
                 && Access.DISCONNECT_DETAILS.get(screen) instanceof DisconnectionDetails details) {
-            Snapshot.string(out, "disconnectReason", Snapshot.longText(details.reason()));
+            optional(out, "disconnectReason", Snapshot.longText(details.reason()));
         }
-        if (screen instanceof ConfirmScreen) {
-            Snapshot.string(out, "message", Snapshot.longText(Access.CONFIRM_MESSAGE.get(screen)));
-        }
+        if (screen instanceof ConfirmScreen)
+            optional(out, "message", Snapshot.longText(Access.CONFIRM_MESSAGE.get(screen)));
         if (screen instanceof ProgressScreen) {
-            Snapshot.string(out, "header", Snapshot.longText(Access.PROGRESS_HEADER.get(screen)));
-            Snapshot.string(out, "stage", Snapshot.longText(Access.PROGRESS_STAGE.get(screen)));
+            optional(out, "header", Snapshot.longText(Access.PROGRESS_HEADER.get(screen)));
+            optional(out, "stage", Snapshot.longText(Access.PROGRESS_STAGE.get(screen)));
             if (Access.PROGRESS.get(screen) instanceof Integer progress)
                 out.addProperty("progress", progress);
         }
@@ -64,138 +61,178 @@ final class ScreenView {
                 && Access.SIGN_MESSAGES.get(screen) instanceof String[] lines) {
             JsonArray sign = new JsonArray();
             for (String line : lines) sign.add(line);
-            out.add("signLines", sign);
+            out.add("sign", sign);
         }
+        JsonElement book = book(screen);
+        if (!book.isJsonNull()) out.add("book", book);
 
-        String narration = Snapshot.longText(safeNarration(screen));
-        if (narration != null && !narration.isBlank()) out.addProperty("narration", narration);
-        out.add("widgets", widgets(screen));
+        JsonArray widgets = new JsonArray();
+        JsonArray slots = new JsonArray();
+        for (AbstractWidget widget : shown) {
+            if (widget instanceof SlotWidget sw) {
+                Slot slot = sw.slot();
+                if (!slot.isActive() || Refs.playerSlot(mc.player, slot) > 0) continue;
+                JsonObject value = new JsonObject();
+                value.addProperty("ref", Refs.slot(mc, slot));
+                if (!slot.getItem().isEmpty()) Items.compact(value, slot.getItem());
+                bounds(value, widget);
+                slots.add(value);
+            } else if (widgets.size() < MAX_WIDGETS) {
+                widgets.add(widget(mc, widget));
+            }
+        }
+        if (!widgets.isEmpty()) out.add("widgets", widgets);
+        if (screen instanceof AbstractContainerScreen<?> container) {
+            AbstractContainerMenu menu = container.getMenu();
+            try {
+                out.addProperty(
+                        "menu", String.valueOf(BuiltInRegistries.MENU.getKey(menu.getType())));
+            } catch (UnsupportedOperationException playerInventory) {
+                // The player's own inventory menu has no registered type.
+            }
+            if (!slots.isEmpty()) out.add("slots", slots);
+            if (!menu.getCarried().isEmpty()) out.add("carried", Items.compact(menu.getCarried()));
+        }
         return out;
     }
 
-    private static Component safeNarration(Screen screen) {
-        try {
-            return screen.getNarrationMessage();
-        } catch (RuntimeException failed) {
-            return null;
-        }
+    /** One widget at a glance: ref, type, label, bounds and any non-default state. */
+    private static JsonObject widget(Minecraft mc, AbstractWidget widget) {
+        JsonObject value = new JsonObject();
+        value.addProperty("ref", Refs.widget(mc, widget));
+        value.addProperty("type", type(widget));
+        optional(value, "text", Snapshot.longText(widget.getMessage()));
+        bounds(value, widget);
+        state(value, widget);
+        if (!widget.active) value.addProperty("active", false);
+        if (widget.isFocused()) value.addProperty("focused", true);
+        return value;
     }
 
-    /** Widgets in insertion order: interactive children, then render-only labels. */
-    private static JsonArray widgets(Screen screen) {
-        JsonArray out = new JsonArray();
-        Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
-        addWidgets(out, seen, screen.children());
-        if (Access.RENDERABLES.get(screen) instanceof List<?> renderables)
-            addWidgets(out, seen, renderables);
+    private static void state(JsonObject value, AbstractWidget widget) {
+        if (widget instanceof EditBox box) value.addProperty("value", box.getValue());
+        if (widget instanceof MultiLineEditBox box) value.addProperty("value", box.getValue());
+        if (widget instanceof Checkbox box) value.addProperty("checked", box.selected());
+    }
+
+    /** Every field {@code inspect} reports about a widget or slot widget. */
+    static JsonObject inspectWidget(Minecraft mc, AbstractWidget widget) {
+        JsonObject out = new JsonObject();
+        out.addProperty("ref", Refs.widget(mc, widget));
+        out.addProperty("type", type(widget));
+        if (widget instanceof SlotWidget sw) {
+            slot(out, mc, sw.slot());
+        } else {
+            Snapshot.string(out, "text", Snapshot.longText(widget.getMessage()));
+            state(out, widget);
+        }
+        bounds(out, widget);
+        out.addProperty("active", widget.active);
+        out.addProperty("visible", widget.isVisible());
+        out.addProperty("focused", widget.isFocused());
+        out.addProperty("hovered", widget.isHovered());
         return out;
     }
 
-    private static void addWidgets(JsonArray out, Set<Object> seen, List<?> candidates) {
-        for (Object candidate : candidates) {
-            if (out.size() >= MAX_WIDGETS) return;
-            if (!(candidate instanceof AbstractWidget widget) || !seen.add(widget)) continue;
-            JsonObject value = new JsonObject();
-            value.addProperty("type", Snapshot.className(widget));
-            value.addProperty("x", widget.getX());
-            value.addProperty("y", widget.getY());
-            value.addProperty("w", widget.getWidth());
-            value.addProperty("h", widget.getHeight());
-            Snapshot.string(value, "text", Snapshot.longText(widget.getMessage()));
-            if (widget instanceof EditBox box) value.addProperty("value", box.getValue());
-            if (widget instanceof MultiLineEditBox box) value.addProperty("value", box.getValue());
-            if (!widget.active) value.addProperty("active", false);
-            if (!widget.isVisible()) value.addProperty("visible", false);
-            if (widget.isFocused()) value.addProperty("focused", true);
-            if (widget instanceof SlotWidget sw) value.addProperty("slot", sw.slot().index);
-            out.add(value);
-            if (widget instanceof ContainerEventHandler group)
-                addWidgets(out, seen, group.children());
-        }
+    private static void slot(JsonObject out, Minecraft mc, Slot slot) {
+        int own = Refs.playerSlot(mc.player, slot);
+        out.addProperty("owner", own > 0 ? "player" : "container");
+        if (own > 0) out.addProperty("slot", own);
+        out.addProperty("menuIndex", slot.index);
+        if (slot.getSection() != null)
+            out.addProperty("section", slot.getSection().name().toLowerCase(Locale.ROOT));
+        out.addProperty("slotActive", slot.isActive());
+        if (!slot.getItem().isEmpty()) Items.detail(out, mc, slot.getItem());
     }
 
-    /** Every non-empty main inventory slot. Index 0-8 is the hotbar, 9-35 the backpack. */
-    static JsonArray inventory(LocalPlayer player) {
+    /** A player slot the open screen does not show: its item without bounds. */
+    static JsonObject inspectPlayerSlot(Minecraft mc, int number) {
+        LocalPlayer player = mc.player;
+        if (player == null) throw new IllegalStateException("No player");
+        JsonObject out = new JsonObject();
+        out.addProperty("ref", "@s" + number);
+        out.addProperty("owner", "player");
+        out.addProperty("slot", number);
+        ItemStack stack = player.getInventory().getItem(number - 1);
+        if (!stack.isEmpty()) Items.detail(out, mc, stack);
+        return out;
+    }
+
+    /** The visible slot widgets of the player's own slots, by one-based slot number. */
+    static Map<Integer, AbstractWidget> playerSlots(Minecraft mc, List<AbstractWidget> shown) {
+        Map<Integer, AbstractWidget> out = new HashMap<>();
+        for (AbstractWidget widget : shown) {
+            if (widget instanceof SlotWidget sw && sw.slot().isActive()) {
+                int own = Refs.playerSlot(mc.player, sw.slot());
+                if (own > 0) out.putIfAbsent(own, widget);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Occupied player slots, plus empty ones the open screen shows. Refs @s1 to @s41 number the
+     * slots: 1–9 hotbar, 10–36 backpack, 37–40 armor from feet to head, 41 offhand.
+     */
+    static JsonArray inventory(LocalPlayer player, Map<Integer, AbstractWidget> shown) {
         JsonArray out = new JsonArray();
         if (player == null) return out;
         Inventory inventory = player.getInventory();
-        List<ItemStack> items = inventory.getNonEquipmentItems();
-        for (int i = 0; i < items.size(); i++) {
-            ItemStack stack = items.get(i);
-            if (stack.isEmpty()) continue;
+        for (int n = 1; n <= Refs.PLAYER_SLOTS; n++) {
+            ItemStack stack = inventory.getItem(n - 1);
+            AbstractWidget widget = shown.get(n);
+            if (stack.isEmpty() && widget == null) continue;
             JsonObject item = new JsonObject();
-            item.addProperty("index", i);
-            Snapshot.describeItem(item, stack);
+            item.addProperty("ref", "@s" + n);
+            if (!stack.isEmpty()) Items.compact(item, stack);
+            if (widget != null) bounds(item, widget);
             out.add(item);
         }
         return out;
     }
 
-    /** Slots of the open container screen, including the player inventory screen, or null. */
-    @SuppressWarnings("ReferenceEquality") // Only the player's own Inventory object is theirs.
-    static JsonElement container(Screen screen, LocalPlayer player) {
-        if (!(screen instanceof AbstractContainerScreen<?> containerScreen) || player == null)
-            return JsonNull.INSTANCE;
-        AbstractContainerMenu menu = containerScreen.getMenu();
-        JsonObject out = new JsonObject();
-        Snapshot.string(out, "title", Snapshot.longText(screen.getTitle()));
-        out.addProperty("containerId", menu.containerId);
-        out.addProperty("stateId", menu.getStateId());
-        try {
-            out.addProperty("menu", String.valueOf(BuiltInRegistries.MENU.getKey(menu.getType())));
-        } catch (UnsupportedOperationException playerInventory) {
-            out.addProperty("menu", "player_inventory");
-        }
-        out.addProperty("size", menu.slots.size());
-        JsonArray slots = new JsonArray();
-        for (int i = 0; i < menu.slots.size(); i++) {
-            Slot slot = menu.slots.get(i);
-            ItemStack stack = slot.getItem();
-            if (stack.isEmpty()) continue;
-            JsonObject value = new JsonObject();
-            value.addProperty("index", i);
-            value.addProperty(
-                    "owner", slot.container == player.getInventory() ? "player" : "container");
-            value.addProperty("containerSlot", slot.getContainerSlot());
-            if (slot.getSection() != null)
-                value.addProperty("section", slot.getSection().name().toLowerCase(Locale.ROOT));
-            if (!slot.isActive()) value.addProperty("active", false);
-            Snapshot.describeItem(value, stack);
-            slots.add(value);
-        }
-        out.add("slots", slots);
-        ItemStack carried = menu.getCarried();
-        if (!carried.isEmpty()) {
-            JsonObject value = new JsonObject();
-            Snapshot.describeItem(value, carried);
-            out.add("carried", value);
-        }
-        return out;
+    static void bounds(JsonObject out, AbstractWidget widget) {
+        out.addProperty("x", widget.getX());
+        out.addProperty("y", widget.getY());
+        out.addProperty("w", widget.getWidth());
+        out.addProperty("h", widget.getHeight());
     }
 
-    /** Pages of an open written or writable book, or null. */
-    static JsonElement book(Screen screen) {
-        JsonObject out = new JsonObject();
-        JsonArray pages = new JsonArray();
+    /** The current page of an open written or writable book, or null. */
+    private static JsonElement book(Screen screen) {
+        List<String> pages = new ArrayList<>();
+        int page;
         if (screen instanceof BookViewScreen) {
-            out.addProperty("mode", "view");
             if (Access.BOOK_ACCESS.get(screen) instanceof BookViewScreen.BookAccess access) {
-                for (Component page : access.pages()) pages.add(Snapshot.longText(page));
+                for (Component text : access.pages()) pages.add(Snapshot.longText(text));
             }
-            if (Access.BOOK_PAGE.get(screen) instanceof Integer page)
-                out.addProperty("page", page + 1);
+            page = Access.BOOK_PAGE.get(screen) instanceof Integer p ? p : 0;
         } else if (screen instanceof BookEditScreen) {
-            out.addProperty("mode", "edit");
             if (Access.EDIT_PAGES.get(screen) instanceof List<?> raw) {
-                for (Object page : raw) pages.add(String.valueOf(page));
+                for (Object text : raw) pages.add(String.valueOf(text));
             }
-            if (Access.EDIT_PAGE.get(screen) instanceof Integer page)
-                out.addProperty("page", page + 1);
+            page = Access.EDIT_PAGE.get(screen) instanceof Integer p ? p : 0;
         } else {
             return JsonNull.INSTANCE;
         }
-        out.addProperty("pageCount", pages.size());
-        out.add("pages", pages);
+        JsonObject out = new JsonObject();
+        out.addProperty("page", page + 1);
+        out.addProperty("pages", pages.size());
+        if (page >= 0 && page < pages.size()) out.addProperty("text", pages.get(page));
         return out;
+    }
+
+    /** A widget's simple class name, qualified by its outer class, such as Button.Plain. */
+    private static String type(AbstractWidget widget) {
+        Class<?> type = widget.getClass();
+        while (type.isAnonymousClass()) type = type.getSuperclass();
+        Class<?> outer = type.getEnclosingClass();
+        return outer == null
+                ? type.getSimpleName()
+                : outer.getSimpleName() + "." + type.getSimpleName();
+    }
+
+    private static void optional(JsonObject out, String key, String value) {
+        if (value != null && !value.isEmpty()) out.addProperty(key, value);
     }
 }

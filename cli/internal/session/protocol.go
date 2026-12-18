@@ -30,6 +30,7 @@ type request struct {
 	Pitch        string    `json:"pitch,omitempty"`
 	At           []string  `json:"at,omitempty"`
 	Entity       string    `json:"entity,omitempty"`
+	Ref          string    `json:"ref,omitempty"`
 	Radius       string    `json:"radius,omitempty"`
 	Type         string    `json:"type,omitempty"`
 	Since        string    `json:"since,omitempty"`

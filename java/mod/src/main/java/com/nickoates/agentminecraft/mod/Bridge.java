@@ -59,6 +59,7 @@ public final class Bridge {
                     });
         }
         tick++;
+        Refs.sync(mc);
         Events.update(mc, tick);
         if (mc.level == null && !Inputs.held().isEmpty()) Inputs.releaseAll(mc);
         if (tick >= quitAt) {

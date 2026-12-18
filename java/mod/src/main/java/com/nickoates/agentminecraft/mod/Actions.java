@@ -48,19 +48,23 @@ final class Actions {
         held.clear();
     }
 
+    /** Client status first, then the game state, then input and window state. */
     static JsonObject snapshot(Minecraft mc) {
-        JsonObject state = Snapshot.capture(mc);
+        JsonObject state = new JsonObject();
+        state.addProperty("tick", Bridge.tick);
         state.addProperty("cursor", Events.log.cursor());
-        state.add("pointer", Inputs.pointer(mc));
-        long flags = SDLVideo.SDL_GetWindowFlags(mc.getWindow().handle());
-        state.addProperty("windowHidden", (flags & SDLVideo.SDL_WINDOW_HIDDEN) != 0);
-        state.addProperty("windowFocused", (flags & SDLVideo.SDL_WINDOW_INPUT_FOCUS) != 0);
         state.addProperty("ready", Bridge.ready(mc) && !WorldView.packLoading(mc));
         state.addProperty("menu", Bridge.menu(mc));
-        state.addProperty("tick", Bridge.tick);
+        Snapshot.capture(mc).entrySet().forEach(e -> state.add(e.getKey(), e.getValue()));
+        state.add("pointer", Inputs.pointer(mc));
         JsonArray keys = new JsonArray();
         held.keySet().forEach(keys::add);
         state.add("heldKeys", keys);
+        long flags = SDLVideo.SDL_GetWindowFlags(mc.getWindow().handle());
+        JsonObject window = new JsonObject();
+        window.addProperty("hidden", (flags & SDLVideo.SDL_WINDOW_HIDDEN) != 0);
+        window.addProperty("focused", (flags & SDLVideo.SDL_WINDOW_INPUT_FOCUS) != 0);
+        state.add("window", window);
         return state;
     }
 
@@ -133,8 +137,11 @@ final class Actions {
                     if (c.clear()) Events.log.clear();
                     return response(Events.log.read(c.since()));
                 }
-                case Block c -> {
-                    return response(Snapshot.block(mc, c.x(), c.y(), c.z()));
+                case InspectBlock c -> {
+                    return response(Inspect.block(mc, c.x(), c.y(), c.z()));
+                }
+                case InspectRef c -> {
+                    return response(Inspect.ref(mc, c.ref()));
                 }
                 case WaitTicks c -> {
                     due = Bridge.tick + c.ticks();

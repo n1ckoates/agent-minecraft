@@ -126,6 +126,15 @@ class ProtocolTest {
                 "IllegalArgumentException: wait event pack takes no value",
                 "{'v':3,'op':'wait','condition':'event','type':'pack','value':'x'}"
             },
+            {
+                "IllegalArgumentException: Expected a ref such as @e1, @b1, @w1 or @s1: @x1",
+                "{'v':3,'op':'inspect','ref':'@x1'}"
+            },
+            {
+                "IllegalArgumentException: Expected a ref such as @e1, @b1, @w1 or @s1: @s0",
+                "{'v':3,'op':'inspect','ref':'@s0'}"
+            },
+            {"IllegalArgumentException: Expected X Y Z", "{'v':3,'op':'inspect'}"},
             {"IllegalArgumentException: Unsupported protocol version 0", "{'op':'use'}"},
             {"IllegalArgumentException: Expected a typed request", "['slot','3']"},
         };

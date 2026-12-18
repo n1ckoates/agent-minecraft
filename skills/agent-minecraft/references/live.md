@@ -1,6 +1,6 @@
 # Live client checks
 
-Clients render with their windows hidden by default. Add `--headed` at launch when the user wants to watch. The `--foreground` flag controls process lifetime independently. Snapshots report `windowHidden` and `windowFocused`.
+Clients render with their windows hidden by default. Add `--headed` at launch when the user wants to watch. The `--foreground` flag controls process lifetime independently.
 
 ## Prepare
 
@@ -28,18 +28,17 @@ agent-minecraft --session scout screenshot build/scout.png
 ```
 
 - `connect` waits for player control. Plugins may still be loading. Wait for a project signal such as `wait item example:camera`, `wait effect example:finder` or `wait event chat Welcome` started before the trigger. For a server pack also use `wait pack`. Recover using `reconnect`, or `disconnect` before switching servers.
-- `slot 1` selects the first hotbar slot. `use` right-clicks, `attack` left-clicks, and `command 'example start'` sends a slash command with the player's permissions. Confirm the outcome separately. Acknowledgement only means the client attempted the action.
+- An acknowledgement only means the client attempted the action. Confirm the result with a wait, snapshot or screenshot.
 - To catch a short effect, use `batch "use" "wait ticks 15" "wait frame" "screenshot build/shot.png"`. Tune the delay for the effect. Separate CLI calls cannot guarantee tick spacing. For a server-driven event, start a wait on each client before triggering it.
-- Inspect PNGs with an image viewer. For multiplayer, compare snapshots from different sessions and check entity profiles and equipment. A tracked entity can be behind a wall. The `visible` field checks line of sight and invisibility, ignoring camera direction.
+- For multiplayer, compare screenshots and snapshots from each player’s session.
 - A failed wait or absent field deserves a snapshot, screenshot and session log check. Check `entitiesOmitted` before claiming an entity never arrived. Report the actions taken, specific observations, and what remains unverified.
 
 ## Inspect and interact
 
 - Discover blocks with `scan chest --radius 8` or `scan --from -4,60,2 --to 4,68,10`. Runs are `[x,y,z,lengthAlongX,paletteIndex]`. Scans skip layers outside build height. Index -1 and `unknown` only refer to unloaded chunks. Loaded blocks may be behind walls or out of reach.
-
-- Read `camera`, `crosshair`, `tabList.entries`, `inventory`, `packs`, `screenText`, `container` and `book` from `snapshot`. Use `jq` to select fields. Check `inFrustum` and projected `screen` coordinates, then verify pixels.
-- Use `block X Y Z` for the loaded state. Try `wait block 10 64 2 minecraft:stone`, `wait position 10 65 2 --radius 1`, `wait entity minecraft:mannequin` or `wait effect demo:flash --gone`. Use `wait grounded` or `wait stationary` after movement and `wait frame` before a screenshot that must show the latest state. Aim using `look-at entity ID` or `look-at X Y Z`. Allow a frame or two before clicking.
-- Use `press inventory`, `wait screen InventoryScreen`, `mouse click left X Y`, `type TEXT` and `press Escape` for in-game GUIs. Read GUI coordinates from `screenText.widgets`, or add `--px` for screenshot coordinates. Use `keydown tab` for sustained inputs.
+- Start with `snapshot` and use `inspect` on a ref when you need details such as an item tooltip or entity equipment. After a reconnect or screen change, get fresh refs from a new snapshot.
+- An entity with `visible: true` can be behind the camera. Check its `screen` coordinates and verify the screenshot.
+- For GUI clicks, use the centre of the widget or slot bounds. Use `--px` only for coordinates taken from a screenshot. Check `screen.carried` after moving a stack.
 - Use one event stream per session. Inspect `dropped` for gaps. Sound events are playback requests, including on muted clients. Entity and effect changes are sampled each tick. The cursor resets on relaunch.
 
 ```sh
@@ -56,11 +55,11 @@ Use `options` to list client options with their values and limits, and `options 
 
 ```sh
 agent-minecraft --session scout options | jq -c '.options.fov'
-agent-minecraft --session scout batch --bail "options resolution 1280x720" "options hideGui true" "options perspective third_person_front" "wait ticks 2" "screenshot build/front.png"
+agent-minecraft --session scout batch "options resolution 1280x720" "options hideGui true" "options perspective third_person_front" "wait frame" "screenshot build/front.png"
 ```
 
 - Each change returns `value` and `previous`. Restore earlier values when the check is done if the session will be reused.
-- Changes apply instantly, but the next frame renders later. Wait a couple of ticks before a screenshot. `language` waits for its resource reload and `resolution` for the resized window.
+- Changes apply instantly, but the next frame renders later. Use `wait frame` before a screenshot. `language` waits for its resource reload and `resolution` for the resized window.
 - `resolution` is the framebuffer size used by screenshots and recordings. High-density displays round to whole window points. Set it before `record start`, because it cannot change during a recording.
 - Game options and `language` are saved in the session's `options.txt` and survive relaunching the same session. `hideGui`, `perspective` and `resolution` reset on launch. A server can still cap render distance.
 

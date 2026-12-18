@@ -9,21 +9,16 @@ import java.util.Locale;
 import java.util.UUID;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Hud;
-import net.minecraft.client.gui.components.PlayerTabOverlay;
-import net.minecraft.client.gui.screens.LoadingOverlay;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
@@ -32,16 +27,11 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.scores.DisplaySlot;
-import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.PlayerTeam;
-import net.minecraft.world.scores.ReadOnlyScoreInfo;
-import net.minecraft.world.scores.ScoreHolder;
-import net.minecraft.world.scores.Scoreboard;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
-/** Camera, view, TAB, pack and block observations. Call only on the game thread. */
+/** Camera, view, target, pack and block observations. Call only on the game thread. */
 final class WorldView {
     private WorldView() {}
 
@@ -69,184 +59,156 @@ final class WorldView {
         }
     }
 
+    /** How the frame is drawn. Position and angles appear only for a detached camera. */
     @SuppressWarnings("ReferenceEquality") // Entity.equals only compares network IDs.
     static JsonElement camera(Minecraft mc, View view) {
         if (view == null) return JsonNull.INSTANCE;
         Camera camera = view.camera();
         JsonObject out = new JsonObject();
-        out.add("position", Snapshot.position(camera.position()));
-        out.add("yaw", Snapshot.number(Mth.wrapDegrees(camera.yRot())));
-        out.add("pitch", Snapshot.number(camera.xRot()));
         out.addProperty("perspective", mc.options.getCameraType().name().toLowerCase(Locale.ROOT));
-        out.addProperty("detached", camera.isDetached());
         out.add("fov", Snapshot.number(camera.getFov()));
-        Entity entity = camera.entity();
-        if (entity != null) {
-            out.addProperty("entityId", entity.getId());
-            out.addProperty(
-                    "entityType",
-                    BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
-            if (entity != mc.player) out.addProperty("spectating", true);
+        if (camera.isDetached()) {
+            out.add("position", Snapshot.position(camera.position()));
+            out.add("yaw", Snapshot.number(Mth.wrapDegrees(camera.yRot())));
+            out.add("pitch", Snapshot.number(camera.xRot()));
         }
-        out.addProperty("frustumReady", view.frustum() != null);
+        Entity entity = camera.entity();
+        if (entity != null && entity != mc.player)
+            out.addProperty("spectating", Refs.entity(mc, entity));
+        JsonArray effects = Snapshot.postEffects(mc);
+        if (!effects.isEmpty()) out.add("postEffects", effects);
         return out;
     }
 
-    /** View fields for one entity. Raycasts and projection only; no rendering is triggered. */
+    /** Whether the renderer would draw the entity this frame, or null before the first frame. */
+    static Boolean inFrustum(Minecraft mc, Entity entity, View view) {
+        if (view == null || view.frustum() == null) return null;
+        try {
+            return mc.getEntityRenderDispatcher()
+                    .shouldRender(
+                            entity,
+                            view.frustum(),
+                            view.origin().x,
+                            view.origin().y,
+                            view.origin().z,
+                            view.partialTick());
+        } catch (RuntimeException failed) {
+            return view.frustum().isVisible(entity.getBoundingBox());
+        }
+    }
+
+    /** Line of sight from the player's eyes and not hidden by invisibility. */
+    static boolean visible(Entity entity, LocalPlayer player) {
+        return player.hasLineOfSight(entity) && !entity.isInvisibleTo(player);
+    }
+
+    /**
+     * The entity centre on the last frame, normalised with the origin top-left, when the renderer
+     * draws the entity and the centre falls inside the frame. Otherwise null.
+     */
+    static JsonObject onScreen(Minecraft mc, Entity entity, View view) {
+        if (!Boolean.TRUE.equals(inFrustum(mc, entity, view))) return null;
+        double[] p = project(view, entity.getBoundingBox().getCenter());
+        if (p == null || p[0] < 0 || p[0] > 1 || p[1] < 0 || p[1] > 1) return null;
+        JsonObject out = new JsonObject();
+        out.add("x", Snapshot.number(p[0], 4));
+        out.add("y", Snapshot.number(p[1], 4));
+        return out;
+    }
+
+    /** Every view fact {@code inspect} reports for an entity. */
     @SuppressWarnings("ReferenceEquality") // Entity.equals only compares network IDs.
-    static void entityView(
+    static void entityDetail(
             JsonObject out, Minecraft mc, Entity entity, LocalPlayer player, View view) {
         boolean lineOfSight = player.hasLineOfSight(entity);
         boolean hiddenByInvisibility = entity.isInvisibleTo(player);
         out.addProperty("visible", lineOfSight && !hiddenByInvisibility);
         out.addProperty("lineOfSight", lineOfSight);
         out.addProperty("invisibleToPlayer", hiddenByInvisibility);
-        if (entity.isCurrentlyGlowing()) out.addProperty("glowing", true);
-        if (entity == mc.crosshairPickEntity) out.addProperty("crosshair", true);
+        out.addProperty("invisible", entity.isInvisible());
+        out.addProperty("glowing", entity.isCurrentlyGlowing());
+        out.addProperty("targeted", entity == mc.crosshairPickEntity);
         PlayerTeam team = entity.getTeam();
         if (team != null) out.addProperty("team", team.getName());
-        if (view == null) return;
-        if (view.frustum() != null) {
-            boolean inFrustum;
-            try {
-                inFrustum =
-                        mc.getEntityRenderDispatcher()
-                                .shouldRender(
-                                        entity,
-                                        view.frustum(),
-                                        view.origin().x,
-                                        view.origin().y,
-                                        view.origin().z,
-                                        view.partialTick());
-            } catch (RuntimeException failed) {
-                inFrustum = view.frustum().isVisible(entity.getBoundingBox());
-            }
-            out.addProperty("inFrustum", inFrustum);
+        Boolean framed = inFrustum(mc, entity, view);
+        if (framed != null) out.addProperty("inFrustum", framed);
+        double[] p = view == null ? null : project(view, entity.getBoundingBox().getCenter());
+        if (p != null) {
+            JsonObject screen = new JsonObject();
+            screen.add("x", Snapshot.number(p[0], 4));
+            screen.add("y", Snapshot.number(p[1], 4));
+            screen.addProperty("onScreen", p[0] >= 0 && p[0] <= 1 && p[1] >= 0 && p[1] <= 1);
+            out.add("screen", screen);
         }
-        JsonObject screen = project(view, entity.getBoundingBox().getCenter());
-        if (screen != null) out.add("screen", screen);
     }
 
     /**
      * Normalised position of a world point on the last frame, origin top-left, or null behind the
      * camera. Ignores view bobbing and hurt shake. Values outside 0..1 are off screen.
      */
-    static JsonObject project(View view, Vec3 point) {
+    static double[] project(View view, Vec3 point) {
         Vec3 rel = point.subtract(view.origin());
         Vector4f clip =
                 view.viewProjection()
                         .transform(new Vector4f((float) rel.x, (float) rel.y, (float) rel.z, 1));
         if (!(clip.w > 1e-4f)) return null;
-        double x = (clip.x / clip.w + 1) / 2, y = (1 - clip.y / clip.w) / 2;
-        JsonObject out = new JsonObject();
-        out.add("x", Snapshot.number(x, 4));
-        out.add("y", Snapshot.number(y, 4));
-        out.addProperty("onScreen", x >= 0 && x <= 1 && y >= 0 && y <= 1);
-        return out;
+        return new double[] {(clip.x / clip.w + 1) / 2, (1 - clip.y / clip.w) / 2};
     }
 
-    // Crosshair
+    // Crosshair target
 
-    static JsonElement crosshair(Minecraft mc) {
+    /** The block or entity under the crosshair, by ref, or null for a miss. */
+    static JsonElement target(Minecraft mc) {
         HitResult hit = mc.hitResult;
-        if (hit == null || mc.level == null) return JsonNull.INSTANCE;
+        if (hit == null || mc.level == null || hit.getType() == HitResult.Type.MISS)
+            return JsonNull.INSTANCE;
         JsonObject out = new JsonObject();
-        out.addProperty("type", hit.getType().name().toLowerCase(Locale.ROOT));
-        out.add("location", Snapshot.position(hit.getLocation()));
-        if (mc.player != null) {
-            out.add(
-                    "distance",
-                    Snapshot.number(mc.player.getEyePosition().distanceTo(hit.getLocation())));
-        }
-        if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) {
+        if (hit instanceof BlockHitResult block) {
             BlockPos pos = block.getBlockPos();
-            out.add("block", block(mc, pos.getX(), pos.getY(), pos.getZ()));
+            out.addProperty("ref", Refs.block(mc, pos));
+            out.addProperty(
+                    "block",
+                    BuiltInRegistries.BLOCK
+                            .getKey(mc.level.getBlockState(pos).getBlock())
+                            .toString());
+            JsonObject at = new JsonObject();
+            at.addProperty("x", pos.getX());
+            at.addProperty("y", pos.getY());
+            at.addProperty("z", pos.getZ());
+            out.add("position", at);
             out.addProperty("face", block.getDirection().getSerializedName());
             if (block.isInside()) out.addProperty("inside", true);
         } else if (hit instanceof EntityHitResult target) {
-            out.add("entity", entityRef(target.getEntity()));
+            out.addProperty("ref", Refs.entity(mc, target.getEntity()));
+        } else {
+            return JsonNull.INSTANCE;
         }
-        return out;
-    }
-
-    static JsonObject entityRef(Entity entity) {
-        JsonObject out = new JsonObject();
-        out.addProperty("id", entity.getId());
-        out.addProperty("uuid", entity.getStringUUID());
-        out.addProperty("type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
-        Snapshot.string(out, "name", Snapshot.text(entity.getName()));
-        return out;
-    }
-
-    // TAB list
-
-    static JsonElement tabList(Minecraft mc, Hud hud) {
-        ClientPacketListener connection = mc.getConnection();
-        if (connection == null || hud == null) return JsonNull.INSTANCE;
-        PlayerTabOverlay overlay = hud.getTabList();
-        JsonObject out = new JsonObject();
-        out.addProperty("open", (Boolean) Access.TAB_VISIBLE.get(overlay));
-        Snapshot.string(out, "header", Snapshot.longText(Access.TAB_HEADER.get(overlay)));
-        Snapshot.string(out, "footer", Snapshot.longText(Access.TAB_FOOTER.get(overlay)));
-
-        // The overlay's own sorted and capped list. Access checks it at startup.
-        @SuppressWarnings("unchecked")
-        List<PlayerInfo> players = (List<PlayerInfo>) Access.TAB_PLAYERS.invoke(overlay);
-        out.addProperty("ordered", true);
-
-        Scoreboard scoreboard = mc.level == null ? null : mc.level.getScoreboard();
-        Objective objective =
-                scoreboard == null ? null : scoreboard.getDisplayObjective(DisplaySlot.LIST);
-        if (objective != null) {
-            JsonObject value = new JsonObject();
-            value.addProperty("name", objective.getName());
-            Snapshot.string(value, "displayName", Snapshot.text(objective.getDisplayName()));
-            out.add("objective", value);
-        }
-
-        JsonArray entries = new JsonArray();
-        for (PlayerInfo info : players) {
-            JsonObject entry = new JsonObject();
-            Snapshot.string(entry, "name", info.getProfile().name());
-            entry.addProperty("uuid", info.getProfile().id().toString());
-            Snapshot.string(entry, "display", Snapshot.text(overlay.getNameForDisplay(info)));
-            if (info.getGameMode() != null)
-                entry.addProperty("gameMode", info.getGameMode().getName());
-            entry.addProperty("latency", info.getLatency());
-            if (info.getTabListOrder() != 0) entry.addProperty("order", info.getTabListOrder());
-            PlayerTeam team = info.getTeam();
-            if (team != null) entry.addProperty("team", team.getName());
-            if (objective != null) {
-                ReadOnlyScoreInfo score =
-                        scoreboard.getPlayerScoreInfo(
-                                ScoreHolder.fromGameProfile(info.getProfile()), objective);
-                if (score != null) entry.addProperty("score", score.value());
-            }
-            entries.add(entry);
-        }
-        out.add("entries", entries);
+        if (mc.player != null)
+            out.add(
+                    "distance",
+                    Snapshot.number(mc.player.getEyePosition().distanceTo(hit.getLocation())));
         return out;
     }
 
     // Resource packs
 
+    /** Selected pack IDs, lowest priority first, and server pack states. */
     static JsonObject packs(Minecraft mc) {
         JsonObject out = new JsonObject();
-        out.addProperty("reloading", mc.gui != null && mc.gui.overlay() instanceof LoadingOverlay);
         JsonArray selected = new JsonArray();
         PackRepository repository = mc.getResourcePackRepository();
-        if (repository != null) {
-            // Lowest priority first, as the game stacks them.
-            for (Pack pack : repository.getSelectedPacks()) {
-                JsonObject value = new JsonObject();
-                value.addProperty("id", pack.getId());
-                Snapshot.string(value, "title", Snapshot.text(pack.getTitle()));
-                if (pack.isRequired()) value.addProperty("required", true);
-                selected.add(value);
-            }
-        }
+        if (repository != null)
+            for (Pack pack : repository.getSelectedPacks()) selected.add(pack.getId());
         out.add("selected", selected);
-        out.add("server", serverPacks(mc));
+        JsonArray server = new JsonArray();
+        JsonElement state = serverPacks(mc);
+        if (state.isJsonObject())
+            for (JsonElement e : state.getAsJsonObject().getAsJsonArray("entries")) {
+                JsonObject pack = e.getAsJsonObject().deepCopy();
+                pack.remove("hash");
+                server.add(pack);
+            }
+        out.add("server", server);
         return out;
     }
 
@@ -266,7 +228,7 @@ final class WorldView {
     }
 
     /** Per-pack download and activation state for server-pushed packs, read from private fields. */
-    private static JsonElement serverPacks(Minecraft mc) {
+    static JsonElement serverPacks(Minecraft mc) {
         Object manager = Access.PACK_MANAGER.get(mc.getDownloadedPackSource());
         if (manager == null) return JsonNull.INSTANCE;
         JsonObject out = new JsonObject();
@@ -292,6 +254,11 @@ final class WorldView {
 
     // Blocks
 
+    /**
+     * One block as the client knows it. {@code status} is loaded, or explains why not for a missing
+     * world, an unloaded chunk or a position outside the build height, so air is never confused
+     * with unknown.
+     */
     static JsonObject block(Minecraft mc, int x, int y, int z) {
         JsonObject out = new JsonObject();
         out.addProperty("x", x);
@@ -299,31 +266,27 @@ final class WorldView {
         out.addProperty("z", z);
         ClientLevel level = mc.level;
         if (level == null) {
-            out.addProperty("loaded", false);
             out.addProperty("status", "no_world");
             return out;
         }
         if (level.isOutsideBuildHeight(y)) {
-            out.addProperty("loaded", false);
             out.addProperty("status", "outside_build_height");
             return out;
         }
         if (!level.getChunkSource().hasChunk(x >> 4, z >> 4)) {
-            out.addProperty("loaded", false);
             out.addProperty("status", "unloaded");
             return out;
         }
         BlockPos pos = new BlockPos(x, y, z);
         BlockState state = level.getBlockState(pos);
-        out.addProperty("loaded", true);
         out.addProperty("status", "loaded");
         out.addProperty("id", BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
-        out.addProperty("blockState", BlockStateParser.serialize(state));
-        JsonObject properties = new JsonObject();
-        for (Property<?> property : state.getProperties())
-            properties.addProperty(property.getName(), valueName(state, property));
-        out.add("state", properties);
-        if (state.isAir()) out.addProperty("air", true);
+        if (!state.getProperties().isEmpty()) {
+            JsonObject properties = new JsonObject();
+            for (Property<?> property : state.getProperties())
+                properties.addProperty(property.getName(), valueName(state, property));
+            out.add("state", properties);
+        }
         FluidState fluid = state.getFluidState();
         if (!fluid.isEmpty()) {
             out.addProperty("fluid", BuiltInRegistries.FLUID.getKey(fluid.getType()).toString());
@@ -335,6 +298,10 @@ final class WorldView {
                     String.valueOf(
                             BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(blockEntity.getType())));
         }
+        JsonObject light = new JsonObject();
+        light.addProperty("block", level.getBrightness(LightLayer.BLOCK, pos));
+        light.addProperty("sky", level.getBrightness(LightLayer.SKY, pos));
+        out.add("light", light);
         return out;
     }
 

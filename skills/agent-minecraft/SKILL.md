@@ -9,6 +9,6 @@ Use `agent-minecraft --version` from the consuming project and compare the pinne
 
 - **Art, builds and packs** — read [Offline previews](references/preview.md). Start with `agent-minecraft preview --help`. No game session is needed. Check the JSON, warnings and rendered pixels. Offline images approximate the scene.
 - **Timing, interaction, client options, player visibility and real screenshots** — read [Live client checks](references/live.md). Use a fresh named client and a trusted disposable offline server bound to loopback. Run `agent-minecraft --help` for commands. Close every client you start.
-- `agent-minecraft block X Y Z` reads a connected client's world. `agent-minecraft preview inspect SAVE X Y Z` reads a stopped save. `agent-minecraft preview block STATE OUT.png` renders a model.
+- `agent-minecraft inspect X Y Z` reads a connected client's world. `agent-minecraft preview inspect SAVE X Y Z` reads a stopped save. `agent-minecraft preview block STATE OUT.png` renders a model.
 
 Respect the project's server instructions. For isolated downloads set `MINECRAFT_HOME` to an absolute scratch path. Use the same `AGENT_MINECRAFT_HOME` for every command in a session.

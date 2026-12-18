@@ -5,22 +5,20 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import com.mojang.authlib.GameProfile;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Hud;
-import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -30,21 +28,18 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * A JSON view of what the client currently knows. Call only on the game thread.
+ * A compact JSON view of what the client currently knows. Call only on the game thread.
  *
- * <p>A full capture walks every tracked entity with a block raycast each, so call it on request
- * rather than every tick. {@link #block} and {@link #lookAt} are cheap and independent of a
- * capture.
+ * <p>Each fact has one place. Sections are null when unavailable. Optional fields are omitted at
+ * their defaults. {@code inspect} gives the detail behind each ref.
  */
 public final class Snapshot {
-    /** Safety cap for pathological worlds. Normal servers track far fewer entities. */
-    private static final int MAX_ENTITIES = 1024;
+    /** Nearest entities listed. The rest are counted in {@code entitiesOmitted}. */
+    private static final int MAX_ENTITIES = 64;
 
-    private static final int MAX_CHAT = 20;
     private static final int MAX_TEXT = 256;
 
     /** Screen text, disconnect reasons, book pages and TAB header/footer. */
@@ -57,49 +52,26 @@ public final class Snapshot {
         ClientLevel level = mc.level;
         LocalPlayer player = mc.player;
         Screen screen = mc.gui == null ? null : mc.gui.screen();
-        Hud hud = mc.gui == null ? null : mc.gui.hud;
-
-        string(out, "screen", screen == null ? null : className(screen));
-        string(out, "world", level == null ? null : level.dimension().identifier().toString());
-        string(out, "player", player == null ? null : player.getGameProfile().name());
-        out.add("position", player == null ? JsonNull.INSTANCE : position(player.position()));
-        out.add(
-                "yaw",
-                player == null ? JsonNull.INSTANCE : number(Mth.wrapDegrees(player.getYRot())));
-        out.add("pitch", player == null ? JsonNull.INSTANCE : number(player.getXRot()));
-        if (player == null) {
-            out.add("selectedSlot", JsonNull.INSTANCE);
-        } else {
-            out.addProperty("selectedSlot", player.getInventory().getSelectedSlot() + 1);
-        }
-        out.add("hotbar", player == null ? new JsonArray() : hotbar(player.getInventory()));
-        out.add("equipment", player == null ? new JsonObject() : equipment(player));
-        WorldView.View view = level == null ? null : WorldView.View.of(mc);
-        addEntities(out, mc, level, player, view);
-        out.add("effects", level == null ? new JsonArray() : effects(mc));
-        out.add("title", level == null || hud == null ? JsonNull.INSTANCE : title(hud));
-        out.add("chat", hud == null ? new JsonArray() : chat(hud.getChat()));
+        List<AbstractWidget> shown = Refs.visibleWidgets(screen);
 
         string(
                 out,
                 "overlay",
                 mc.gui == null || mc.gui.overlay() == null ? null : className(mc.gui.overlay()));
+        out.add("screen", ScreenView.screen(mc, screen, shown));
+        out.add("world", world(level, player));
+        out.add("player", player(mc, player));
+        out.add("inventory", ScreenView.inventory(player, ScreenView.playerSlots(mc, shown)));
+        WorldView.View view = level == null ? null : WorldView.View.of(mc);
+        addEntities(out, mc, level, player, view);
+        out.add("target", WorldView.target(mc));
         out.add("camera", WorldView.camera(mc, view));
-        out.add("crosshair", WorldView.crosshair(mc));
-        out.add("inventory", ScreenView.inventory(player));
-        out.add("screenText", ScreenView.screenText(screen));
-        out.add("container", ScreenView.container(screen, player));
-        out.add("book", ScreenView.book(screen));
-        out.add("tabList", WorldView.tabList(mc, hud));
+        out.add("hud", HudView.capture(mc));
         out.add("packs", WorldView.packs(mc));
         return out;
     }
 
-    /**
-     * One block as the client knows it. {@code loaded} is false and {@code status} explains why for
-     * a missing world, an unloaded chunk or a position outside the build height, so air is never
-     * confused with unknown.
-     */
+    /** One block as the client knows it. See {@link WorldView#block}. */
     public static JsonObject block(Minecraft mc, int x, int y, int z) {
         return WorldView.block(mc, x, y, z);
     }
@@ -117,20 +89,67 @@ public final class Snapshot {
         WorldView.lookAt(mc, point, entity);
     }
 
-    static JsonArray hotbar(Inventory inventory) {
-        JsonArray out = new JsonArray();
-        for (int i = 0; i < Inventory.getSelectionSize(); i++) {
-            ItemStack stack = inventory.getItem(i);
-            if (stack.isEmpty()) continue;
-            JsonObject item = new JsonObject();
-            item.addProperty("slot", i + 1);
-            describeItem(item, stack);
-            out.add(item);
-        }
+    private static JsonElement world(ClientLevel level, LocalPlayer player) {
+        if (level == null) return JsonNull.INSTANCE;
+        JsonObject out = new JsonObject();
+        out.addProperty("dimension", level.dimension().identifier().toString());
+        if (player != null)
+            level.getBiome(player.blockPosition())
+                    .unwrapKey()
+                    .ifPresent(key -> out.addProperty("biome", key.identifier().toString()));
+        out.addProperty(
+                "weather", level.isThundering() ? "thunder" : level.isRaining() ? "rain" : "clear");
+        if (level.dimensionType().defaultClock().isPresent())
+            out.addProperty("time", Math.floorMod(level.getDefaultClockTime(), 24000L));
         return out;
     }
 
-    /** Every tracked entity, nearest first. The cap only applies to pathological entity counts. */
+    private static JsonElement player(Minecraft mc, LocalPlayer player) {
+        if (player == null) return JsonNull.INSTANCE;
+        JsonObject out = new JsonObject();
+        out.addProperty("name", player.getGameProfile().name());
+        if (mc.gameMode != null) out.addProperty("mode", mc.gameMode.getPlayerMode().getName());
+        out.add("position", position(player.position()));
+        out.add("yaw", number(Mth.wrapDegrees(player.getYRot())));
+        out.add("pitch", number(player.getXRot()));
+        out.addProperty("grounded", player.onGround());
+        out.addProperty("selected", player.getInventory().getSelectedSlot() + 1);
+        out.add("health", number(player.getHealth(), 1));
+        out.add("maxHealth", number(player.getMaxHealth(), 1));
+        if (player.getAbsorptionAmount() > 0)
+            out.add("absorption", number(player.getAbsorptionAmount(), 1));
+        out.addProperty("food", player.getFoodData().getFoodLevel());
+        out.add("saturation", number(player.getFoodData().getSaturationLevel(), 1));
+        if (player.getAirSupply() < player.getMaxAirSupply())
+            out.addProperty("air", player.getAirSupply());
+        out.addProperty("armor", player.getArmorValue());
+        JsonObject xp = new JsonObject();
+        xp.addProperty("level", player.experienceLevel);
+        xp.add("progress", number(player.experienceProgress));
+        out.add("xp", xp);
+        JsonArray effects = new JsonArray();
+        for (MobEffectInstance effect : player.getActiveEffects()) {
+            JsonObject row = new JsonObject();
+            effect.getEffect()
+                    .unwrapKey()
+                    .ifPresent(key -> row.addProperty("id", key.identifier().toString()));
+            row.addProperty("level", effect.getAmplifier() + 1);
+            if (!effect.isInfiniteDuration()) row.addProperty("ticks", effect.getDuration());
+            effects.add(row);
+        }
+        if (!effects.isEmpty()) out.add("effects", effects);
+        JsonArray cooldowns = new JsonArray();
+        for (Map.Entry<Identifier, Integer> e : Items.cooldowns(mc).entrySet()) {
+            JsonObject row = new JsonObject();
+            row.addProperty("group", e.getKey().toString());
+            row.addProperty("ticks", e.getValue());
+            cooldowns.add(row);
+        }
+        if (!cooldowns.isEmpty()) out.add("cooldowns", cooldowns);
+        return out;
+    }
+
+    /** Nearest tracked entities first, excluding the player. */
     @SuppressWarnings("ReferenceEquality") // Entity.equals only compares network IDs.
     private static void addEntities(
             JsonObject out,
@@ -139,8 +158,7 @@ public final class Snapshot {
             LocalPlayer player,
             WorldView.View view) {
         JsonArray entities = new JsonArray();
-        out.add("nearbyEntities", entities);
-        out.addProperty("entitiesOmitted", 0);
+        out.add("entities", entities);
         if (level == null || player == null) return;
 
         List<Entity> nearby = new ArrayList<>();
@@ -153,135 +171,121 @@ public final class Snapshot {
         int shown = Math.min(nearby.size(), MAX_ENTITIES);
         for (Entity entity : nearby.subList(0, shown))
             entities.add(entity(mc, entity, player, view));
-        out.addProperty("entitiesOmitted", nearby.size() - shown);
+        if (nearby.size() > shown) out.addProperty("entitiesOmitted", nearby.size() - shown);
     }
 
+    /** One entity at a glance. {@code inspect} adds identity, equipment and view detail. */
+    private static JsonObject entity(
+            Minecraft mc, Entity entity, LocalPlayer player, WorldView.View view) {
+        JsonObject out = new JsonObject();
+        out.addProperty("ref", Refs.entity(mc, entity));
+        out.addProperty("type", type(entity));
+        if (entity instanceof Player || entity.getCustomName() != null)
+            out.addProperty("name", text(entity.getName()));
+        out.add("distance", number(Math.sqrt(entity.distanceToSqr(player))));
+        out.addProperty("visible", WorldView.visible(entity, player));
+        JsonObject screen = WorldView.onScreen(mc, entity, view);
+        if (screen != null) out.add("screen", screen);
+        ItemStack item = carriedItem(entity);
+        if (item != null && !item.isEmpty()) Items.compact(out, item);
+        if (entity instanceof Display.TextDisplay display && display.textRenderState() != null)
+            string(out, "text", text(display.textRenderState().text()));
+        return out;
+    }
+
+    /** The item a dropped item or item display shows, or null. */
+    private static ItemStack carriedItem(Entity entity) {
+        if (entity instanceof ItemEntity dropped) return dropped.getItem();
+        if (entity instanceof Display.ItemDisplay display && display.itemRenderState() != null)
+            return display.itemRenderState().itemStack();
+        return null;
+    }
+
+    /** Everything {@code inspect} reports about an entity. */
+    static JsonObject inspectEntity(Minecraft mc, Entity entity) {
+        JsonObject out = identity(entity);
+        out.addProperty("ref", Refs.entity(mc, entity));
+        out.add("size", size(entity));
+        LocalPlayer player = mc.player;
+        if (player != null) {
+            out.add("distance", number(Math.sqrt(entity.distanceToSqr(player))));
+            WorldView.entityDetail(out, mc, entity, player, WorldView.View.of(mc));
+        }
+        if (entity.getVehicle() != null)
+            out.addProperty("vehicle", Refs.entity(mc, entity.getVehicle()));
+        if (entity instanceof LivingEntity living) {
+            out.add("health", number(living.getHealth(), 1));
+            out.add("maxHealth", number(living.getMaxHealth(), 1));
+            JsonObject equipment = new JsonObject();
+            for (EquipmentSlot slot : EquipmentSlot.VALUES) {
+                ItemStack stack = living.getItemBySlot(slot);
+                if (!stack.isEmpty()) {
+                    JsonObject item = new JsonObject();
+                    Items.detail(item, mc, stack);
+                    equipment.add(slot.getName(), item);
+                }
+            }
+            out.add("equipment", equipment);
+        }
+        ItemStack item = carriedItem(entity);
+        if (item != null && !item.isEmpty()) {
+            JsonObject value = new JsonObject();
+            Items.detail(value, mc, item);
+            out.add("item", value);
+        }
+        if (entity instanceof Display.TextDisplay display && display.textRenderState() != null)
+            string(out, "text", longText(display.textRenderState().text()));
+        return out;
+    }
+
+    private static JsonObject size(Entity entity) {
+        JsonObject out = new JsonObject();
+        out.add("width", number(entity.getBbWidth()));
+        out.add("height", number(entity.getBbHeight()));
+        return out;
+    }
+
+    /** Stable identity for events and inspection. */
     static JsonObject identity(Entity entity) {
         JsonObject out = new JsonObject();
         out.addProperty("id", entity.getId());
         out.addProperty("uuid", entity.getStringUUID());
-        out.addProperty("type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+        out.addProperty("type", type(entity));
         if (entity instanceof Player || entity.getCustomName() != null) {
             out.addProperty("name", text(entity.getName()));
         }
         out.add("position", position(entity.position()));
         if (entity instanceof Player other) {
-            addProfile(out, other.getGameProfile());
+            Items.addProfile(out, other.getGameProfile());
         } else if (entity instanceof Mannequin mannequin) {
-            addProfile(out, mannequin.getProfile());
+            Items.addProfile(out, mannequin.getProfile());
         }
         return out;
     }
 
-    private static JsonObject entity(
-            Minecraft mc, Entity entity, LocalPlayer player, WorldView.View view) {
-        JsonObject out = identity(entity);
-        out.add("distance", number(Math.sqrt(entity.distanceToSqr(player))));
-        if (entity.isInvisible()) out.addProperty("invisible", true);
-        WorldView.entityView(out, mc, entity, player, view);
+    private static String type(Entity entity) {
+        return BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString();
+    }
 
-        if (entity instanceof LivingEntity living) {
-            JsonObject equipment = equipment(living);
-            if (!equipment.isEmpty()) out.add("equipment", equipment);
-        } else if (entity instanceof ItemEntity dropped) {
-            addItem(out, dropped.getItem());
-        } else if (entity instanceof Display.ItemDisplay display
-                && display.itemRenderState() != null) {
-            addItem(out, display.itemRenderState().itemStack());
-        } else if (entity instanceof Display.TextDisplay display
-                && display.textRenderState() != null) {
-            string(out, "text", text(display.textRenderState().text()));
+    /** Hotbar items for {@code wait item}, with one-based slots. */
+    static JsonArray hotbar(Inventory inventory) {
+        JsonArray out = new JsonArray();
+        for (int i = 0; i < Inventory.getSelectionSize(); i++) {
+            ItemStack stack = inventory.getItem(i);
+            if (stack.isEmpty()) continue;
+            JsonObject item = new JsonObject();
+            item.addProperty("ref", "@s" + (i + 1));
+            Items.compact(item, stack);
+            out.add(item);
         }
         return out;
     }
 
-    private static JsonObject equipment(LivingEntity entity) {
-        JsonObject out = new JsonObject();
-        for (EquipmentSlot slot : EquipmentSlot.VALUES) {
-            addItem(out, slot.getName(), entity.getItemBySlot(slot));
-        }
-        return out;
-    }
-
-    private static void addItem(JsonObject out, ItemStack stack) {
-        addItem(out, "item", stack);
-    }
-
-    private static void addItem(JsonObject out, String key, ItemStack stack) {
-        if (stack == null || stack.isEmpty()) return;
-        JsonObject item = new JsonObject();
-        describeItem(item, stack);
-        out.add(key, item);
-    }
-
-    static void describeItem(JsonObject out, ItemStack stack) {
-        out.addProperty("item", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
-        Identifier model = stack.get(DataComponents.ITEM_MODEL);
-        string(out, "model", model == null ? null : model.toString());
-        out.addProperty("name", text(stack.getHoverName()));
-        out.addProperty("count", stack.getCount());
-        ResolvableProfile profile = stack.get(DataComponents.PROFILE);
-        if (profile != null) addProfile(out, profile);
-    }
-
-    private static void addProfile(JsonObject out, ResolvableProfile profile) {
-        if (profile == null) return;
-        addProfile(out, profile.partialProfile());
-        profile.skinPatch()
-                .body()
-                .ifPresent(skin -> {
-                    if (!out.has("profile")) out.add("profile", new JsonObject());
-                    out.getAsJsonObject("profile").addProperty("skin", skin.id().toString());
-                });
-    }
-
-    private static void addProfile(JsonObject out, GameProfile profile) {
-        if (profile == null) return;
-        JsonObject value = new JsonObject();
-        // An unresolved profile has an empty name or the nil UUID. Leave those out.
-        if (profile.name() != null && !profile.name().isEmpty())
-            value.addProperty("name", profile.name());
-        if (profile.id() != null
-                && (profile.id().getMostSignificantBits() | profile.id().getLeastSignificantBits())
-                        != 0) {
-            value.addProperty("uuid", profile.id().toString());
-        }
-        if (!value.isEmpty()) out.add("profile", value);
-    }
-
-    static JsonArray effects(Minecraft mc) {
+    /** Applied post-processing effects. */
+    static JsonArray postEffects(Minecraft mc) {
         JsonArray out = new JsonArray();
         if (mc.gameRenderer == null) return out;
         for (Identifier id : mc.gameRenderer.getAppliedPostEffects()) out.add(id.toString());
-        return out;
-    }
-
-    /** Title, subtitle and action bar while on screen, or null when none are. */
-    private static JsonElement title(Hud hud) {
-        JsonObject out = new JsonObject();
-        if (Access.TITLE_TIME.get(hud) instanceof Integer time && time > 0) {
-            if (Access.TITLE_TEXT.get(hud) instanceof Component title) {
-                out.addProperty("title", text(title));
-                if (Access.SUBTITLE.get(hud) instanceof Component subtitle)
-                    out.addProperty("subtitle", text(subtitle));
-            }
-        }
-        if (Access.ACTION_BAR_TIME.get(hud) instanceof Integer time
-                && time > 0
-                && Access.ACTION_BAR.get(hud) instanceof Component message) {
-            out.addProperty("actionBar", text(message));
-        }
-        return out.isEmpty() ? JsonNull.INSTANCE : out;
-    }
-
-    static JsonArray chat(ChatComponent chat) {
-        JsonArray out = new JsonArray();
-        // Vanilla keeps the newest message first.
-        if (chat == null || !(Access.CHAT_MESSAGES.get(chat) instanceof List<?> messages))
-            return out;
-        for (int i = Math.min(messages.size(), MAX_CHAT) - 1; i >= 0; i--) {
-            if (messages.get(i) instanceof GuiMessage message) out.add(text(message.content()));
-        }
         return out;
     }
 

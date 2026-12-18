@@ -152,7 +152,7 @@ func (r *runner) menu() bool {
 		if err != nil {
 			return "", err
 		}
-		screen = str(o, "screen")
+		screen = str(o, "screen", "class")
 		if screen == "" || o["world"] != nil || o["player"] != nil {
 			return "", fmt.Errorf("unexpected menu state: screen=%v world=%v player=%v", o["screen"], o["world"], o["player"])
 		}
@@ -160,18 +160,39 @@ func (r *runner) menu() bool {
 			return "", err
 		}
 		var labels []string
-		for _, w := range objects(o, "screenText", "widgets") {
+		var button object
+		for _, w := range objects(o, "screen", "widgets") {
+			if _, ok := num(w, "w"); !ok || !strings.HasPrefix(str(w, "ref"), "@w") {
+				return "", fmt.Errorf("widget lacks ref or bounds: %s", truncate(mustJSON(w), 200))
+			}
 			if t := str(w, "text"); t != "" {
 				labels = append(labels, t)
+				if button == nil {
+					button = w
+				}
 			}
 		}
 		if len(labels) < 2 {
 			return "", fmt.Errorf("title screen exposes %d labelled widgets", len(labels))
 		}
+		detail, err := r.call("inspect", str(button, "ref"))
+		if err != nil {
+			return "", err
+		}
+		if str(detail, "text") != str(button, "text") || detail["visible"] != true {
+			return "", fmt.Errorf("inspect %s: %s", str(button, "ref"), truncate(mustJSON(detail), 200))
+		}
+		again, err := r.call("snapshot")
+		if err != nil {
+			return "", err
+		}
+		if w := objects(again, "screen", "widgets"); len(w) == 0 || str(w[0], "ref") != str(objects(o, "screen", "widgets")[0], "ref") {
+			return "", errors.New("widget refs changed between snapshots of the same screen")
+		}
 		if g, _ := num(o, "pointer", "guiWidth"); g <= 0 {
 			return "", errors.New("pointer has no GUI size")
 		}
-		if o["windowHidden"] != true {
+		if get(o, "window", "hidden") != true {
 			return "", errors.New("window became visible")
 		}
 		return fmt.Sprintf("%s, %d labelled widgets", screen, len(labels)), nil
@@ -227,12 +248,15 @@ func (r *runner) menu() bool {
 		return fmt.Sprintf("cursor %.0f, %d events before clear", c, len(objects(o, "events"))), nil
 	})
 	r.step("menu diagnostics", func() (string, error) {
-		o, err := r.call("block", "0", "64", "0")
+		o, err := r.call("inspect", "0", "64", "0")
 		if err != nil {
 			return "", err
 		}
-		if o["loaded"] != false || str(o, "status") != "no_world" {
+		if str(o, "status") != "no_world" || o["ref"] != nil {
 			return "", fmt.Errorf("block without a world: %v", truncate(mustJSON(o), 200))
+		}
+		if _, err := r.refuse(r.own("inspect", "@e999999"), "Unknown ref"); err != nil {
+			return "", fmt.Errorf("unknown entity ref: %w", err)
 		}
 		if _, err := r.refuse(r.own("look", "0", "0"), "Not in play"); err != nil {
 			return "", fmt.Errorf("look on the menu: %w", err)
@@ -246,7 +270,7 @@ func (r *runner) menu() bool {
 		if _, err := r.refuse(r.own("record", "stop"), "No active recording"); err != nil {
 			return "", fmt.Errorf("record stop while idle: %w", err)
 		}
-		return "no_world block, 4 rejections", nil
+		return "no_world block, 5 rejections", nil
 	})
 	r.step("client options", r.options)
 	r.step("menu recording", func() (string, error) {
@@ -314,7 +338,7 @@ func (r *runner) final() {
 		if err != nil {
 			return "", err
 		}
-		if o["windowHidden"] != true {
+		if get(o, "window", "hidden") != true {
 			return "", errors.New("window is no longer hidden")
 		}
 		if held := stringList(o, "heldKeys"); len(held) > 0 {

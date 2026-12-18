@@ -42,7 +42,8 @@ final class Waits {
                     case WaitBlock w -> {
                         var block = Snapshot.block(mc, w.x(), w.y(), w.z());
                         boolean found = new JsonPrimitive(w.id()).equals(block.get("id"));
-                        if (found && !w.gone()) out.add("block", block);
+                        if (found && !w.gone())
+                            out.add("block", Inspect.block(mc, w.x(), w.y(), w.z()));
                         // An unloaded block is neither present nor gone.
                         yield block.has("id") && found != w.gone();
                     }
@@ -119,13 +120,17 @@ final class Waits {
             case "effect" -> {
                 if (mc.level == null) yield false;
                 JsonObject state = new JsonObject();
-                state.add("effects", Snapshot.effects(mc));
+                state.add("effects", Snapshot.postEffects(mc));
                 yield Condition.matches(state, "effect", value) != gone;
             }
             case "entity" -> {
                 if (mc.level == null) yield false;
                 Entity e = entity(mc, value);
-                if (e != null && !gone) out.add("entity", Snapshot.identity(e));
+                if (e != null && !gone) {
+                    var entity = Snapshot.identity(e);
+                    entity.addProperty("ref", Refs.entity(mc, e));
+                    out.add("entity", entity);
+                }
                 yield (e != null) != gone;
             }
             default ->
@@ -135,7 +140,7 @@ final class Waits {
 
     private static boolean pack(Minecraft mc) {
         if (mc.getConnection() == null || mc.gui.overlay() != null) return false;
-        var server = WorldView.packs(mc).get("server");
+        var server = WorldView.serverPacks(mc);
         if (!server.isJsonObject()) return false;
         var entries = server.getAsJsonObject().getAsJsonArray("entries");
         boolean found = false;
