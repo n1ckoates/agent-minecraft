@@ -40,16 +40,18 @@ public record Region(int x, int y, int z, int endX, int endY, int endZ) {
         T get(int x, int y, int z);
     }
 
-    /** A null cell is unknown, never air. An excluded known cell has no output run. */
-    public <T> JsonObject encode(boolean filtered, Read<T> read, Function<T, String> describe) {
+    /** Only visit layers within the dimension's inclusive build limits. A null cell is unloaded. */
+    public <T> JsonObject encode(
+            int minY, int maxY, boolean filtered, Read<T> read, Function<T, String> describe) {
+        int bottom = Math.max(y, minY), top = Math.min(endY, maxY);
         JsonObject out = new JsonObject();
-        out.add("from", tuple(x, y, z));
-        out.add("to", tuple(endX, endY, endZ));
+        out.add("from", bottom <= top ? tuple(x, bottom, z) : JsonNull.INSTANCE);
+        out.add("to", bottom <= top ? tuple(endX, top, endZ) : JsonNull.INSTANCE);
         var palette = new JsonArray();
         var runs = new JsonArray();
         Map<T, Integer> indices = new HashMap<>();
         int unknown = 0, matched = 0;
-        for (int j = y; j <= endY; j++)
+        for (int j = bottom; j <= top; j++)
             for (int k = z; k <= endZ; k++) {
                 int start = x, previous = -1;
                 for (int i = x; i <= endX + 1; i++) {

@@ -22,10 +22,11 @@ final class BlockScan {
         var bounds = scan.bounds(origin.getX(), origin.getY(), origin.getZ());
         var cell = new BlockPos.MutableBlockPos();
         return bounds.encode(
+                level.getMinY(),
+                level.getMaxY(),
                 filter != null,
                 (x, y, z) -> {
-                    if (level.isOutsideBuildHeight(y)
-                            || !level.getChunkSource().hasChunk(x >> 4, z >> 4)) return null;
+                    if (!level.getChunkSource().hasChunk(x >> 4, z >> 4)) return null;
                     return level.getBlockState(cell.set(x, y, z));
                 },
                 state ->
