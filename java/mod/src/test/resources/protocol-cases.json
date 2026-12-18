@@ -13,13 +13,18 @@
   {"cli": ["block", "1", "-2", "3"], "request": {"op": "block", "at": ["1", "-2", "3"]}, "command": "block 1 -2 3"},
   {"cli": ["wait", "menu"], "request": {"op": "wait", "condition": "menu"}, "command": "wait menu"},
   {"cli": ["wait", "ticks", "15"], "request": {"op": "wait", "condition": "ticks", "ticks": "15"}, "command": "wait ticks 15"},
+  {"cli": ["wait", "frame"], "request": {"op": "wait", "condition": "frame"}, "command": "wait frame"},
+  {"cli": ["wait", "grounded", "--timeout", "500"], "request": {"op": "wait", "condition": "grounded", "timeout": "500"}, "command": "wait grounded --timeout 500"},
+  {"cli": ["wait", "stationary"], "request": {"op": "wait", "condition": "stationary"}, "command": "wait stationary"},
   {"cli": ["wait", "screen", "TitleScreen"], "request": {"op": "wait", "condition": "screen", "value": "TitleScreen"}, "command": "wait screen TitleScreen"},
-  {"cli": ["wait", "entity", "minecraft:player", "--gone"], "request": {"op": "wait", "condition": "entity", "value": "minecraft:player", "gone": true}, "command": "wait entity minecraft:player --gone"},
+  {"cli": ["wait", "screen", "InventoryScreen", "--gone"], "request": {"op": "wait", "condition": "screen", "value": "InventoryScreen", "gone": true}, "command": "wait screen InventoryScreen --gone"},
+  {"cli": ["wait", "entity", "minecraft:player", "--gone", "--timeout", "2000"], "request": {"op": "wait", "condition": "entity", "value": "minecraft:player", "gone": true, "timeout": "2000"}, "command": "wait entity minecraft:player --gone --timeout 2000"},
   {"cli": ["wait", "block", "1", "64", "2", "minecraft:stone"], "request": {"op": "wait", "condition": "block", "at": ["1", "64", "2"], "value": "minecraft:stone"}, "command": "wait block 1 64 2 minecraft:stone"},
+  {"cli": ["wait", "block", "1", "64", "2", "minecraft:stone", "--gone"], "request": {"op": "wait", "condition": "block", "at": ["1", "64", "2"], "value": "minecraft:stone", "gone": true}, "command": "wait block 1 64 2 minecraft:stone --gone"},
   {"cli": ["wait", "position", "0.5", "64", "0.5", "--radius", "2"], "request": {"op": "wait", "condition": "position", "at": ["0.5", "64", "0.5"], "radius": "2"}, "command": "wait position 0.5 64.0 0.5 --radius 2.0"},
-  {"cli": ["wait", "chat", "first", "round"], "request": {"op": "wait", "condition": "chat", "value": "first round"}, "command": "wait chat first round"},
-  {"cli": ["wait", "chat", "first", "round", "--new"], "request": {"op": "wait", "condition": "chat", "value": "first round", "new": true}, "command": "wait chat first round --new"},
-  {"cli": ["wait", "sound", "minecraft:block.note_block.pling", "--since", "7"], "request": {"op": "wait", "condition": "sound", "value": "minecraft:block.note_block.pling", "since": "7"}, "command": "wait sound minecraft:block.note_block.pling --since 7"},
+  {"cli": ["wait", "event", "chat", "first", "round"], "request": {"op": "wait", "condition": "event", "type": "chat", "value": "first round"}, "command": "wait event chat first round"},
+  {"cli": ["wait", "event", "sound", "minecraft:block.note_block.pling", "--since", "7"], "request": {"op": "wait", "condition": "event", "type": "sound", "value": "minecraft:block.note_block.pling", "since": "7"}, "command": "wait event sound minecraft:block.note_block.pling --since 7"},
+  {"cli": ["wait", "event", "entity_add", "--timeout", "1000"], "request": {"op": "wait", "condition": "event", "type": "entity_add", "timeout": "1000"}, "command": "wait event entity_add --timeout 1000"},
   {"cli": ["command", "/example", "start"], "request": {"op": "command", "text": "example start"}, "command": "command example start"},
   {"cli": ["look", "90", "-15.5"], "request": {"op": "look", "yaw": "90", "pitch": "-15.5"}, "command": "look 90.0 -15.5"},
   {"cli": ["look-at", "1", "2", "3"], "request": {"op": "look-at", "at": ["1", "2", "3"]}, "command": "look-at 1.0 2.0 3.0"},
@@ -36,8 +41,8 @@
   {"cli": ["options", "fov", "90"], "request": {"op": "options", "name": "fov", "value": "90"}, "command": "options fov 90"},
   {"cli": ["mouse", "click", "left", "10", "20", "--px"], "request": {"op": "mouse", "args": ["click", "left", "10", "20", "--px"]}, "command": "mouse click left 10 20 --px"},
   {
-    "cli": ["batch", "--bail", "options hideGui true", "slot 2", "wait chat first round --new", "screenshot shot.png"],
-    "request": {"op": "batch", "bail": true, "steps": [{"op": "options", "name": "hideGui", "value": "true"}, {"op": "slot", "slot": "2"}, {"op": "wait", "condition": "chat", "value": "first round", "new": true}, {"op": "screenshot"}]},
+    "cli": ["batch", "--continue", "options hideGui true", "slot 2", "wait event chat first round", "screenshot shot.png"],
+    "request": {"op": "batch", "continue": true, "steps": [{"op": "options", "name": "hideGui", "value": "true"}, {"op": "slot", "slot": "2"}, {"op": "wait", "condition": "event", "type": "chat", "value": "first round"}, {"op": "screenshot"}]},
     "command": "batch"
   }
 ]

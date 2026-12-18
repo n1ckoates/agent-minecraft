@@ -12,7 +12,7 @@ class ConditionTest {
                 JsonParser.parseString(
                                 """
                                 {"menu":false,"ready":true,"world":"demo:house","screen":null,
-                                 "chat":["welcome home"],"effects":["demo:light"],
+                                "effects":["demo:light"],
                                  "hotbar":[{"slot":3,"item":"minecraft:stick","model":"demo:torch"},{"slot":4,"item":"minecraft:sand"}]}
                                 """)
                         .getAsJsonObject();
@@ -20,7 +20,6 @@ class ConditionTest {
         assertFalse(Condition.matches(state, "menu", ""));
         assertTrue(Condition.matches(state, "world", "demo:house"));
         assertFalse(Condition.matches(state, "screen", "null"));
-        assertTrue(Condition.matches(state, "chat", "home"));
         assertFalse(Condition.matches(state, "effect", "light"));
         assertTrue(Condition.matches(state, "effect", "demo:light"));
         assertTrue(Condition.matches(state, "item", "demo:torch"));

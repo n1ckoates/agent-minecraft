@@ -29,10 +29,14 @@ const help = `agent-minecraft [--session NAME] COMMAND
   events [--since CURSOR] | events clear
   block X Y Z                          inspect a loaded block in the client
   wait menu | ready | pack | ticks N   wait for startup, play, pack load or 1–400 ticks
-  wait item ID | world ID | screen CLASS
-  wait entity TYPE | effect ID         append --gone to wait for removal
-  wait chat TEXT | sound ID            append --new or --since CURSOR for fresh events
+  wait frame | grounded | stationary   next rendered frame, on ground, or still for a tick
+  wait item ID | world ID | screen CLASS | entity TYPE | effect ID
   wait block X Y Z ID | position X Y Z [--radius N]
+                                       item to block waits accept --gone
+  wait event chat TEXT | sound ID | TYPE
+                                       events after the request or batch began,
+                                       or after --since CURSOR
+                                       waits accept --timeout MS (default 60000)
   command 'example args'               send a server command
   look YAW PITCH | look-at X Y Z | look-at entity ID
   slot 1-9 | use | attack              select slot, right-click, left-click
@@ -46,7 +50,8 @@ const help = `agent-minecraft [--session NAME] COMMAND
   screenshot FILE.png                  save framebuffer
   record start FILE.mp4|FILE.webm [--fps 1-60] [--contact-sheet]
   record stop                          finalize recording
-  batch [--bail] "cmd" ...             timed steps, or JSON arrays via stdin
+  batch [--continue] "cmd" ...         timed steps, or JSON arrays via stdin;
+                                       stops at the first failure unless --continue
 Set MINECRAFT_HOME to override the launcher cache directory (absolute path).
 Default session is "default". Launch hides the window unless --headed is specified.
 `

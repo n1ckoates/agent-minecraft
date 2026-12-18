@@ -33,11 +33,11 @@ func TestProtocolCases(t *testing.T) {
 		}
 		var got request
 		if c.CLI[0] == "batch" {
-			steps, bail, err := parseBatch(c.CLI[1:], nil)
+			steps, keepGoing, err := parseBatch(c.CLI[1:], nil)
 			if err != nil {
 				t.Fatal(c.CLI, err)
 			}
-			got = request{Op: "batch", Bail: bail}
+			got = request{Op: "batch", Continue: keepGoing}
 			for _, st := range steps {
 				got.Steps = append(got.Steps, st.req)
 			}
@@ -106,7 +106,7 @@ func TestRequestsAreTyped(t *testing.T) {
 	if err != nil || reply["ok"] != true {
 		t.Fatal(reply, err)
 	}
-	if got, want := <-lines, `{"v":2,"op":"slot","slot":"3"}`; got != want {
+	if got, want := <-lines, `{"v":3,"op":"slot","slot":"3"}`; got != want {
 		t.Errorf("sent %s, want %s", got, want)
 	}
 	entries, err := os.ReadDir(s.dir)
@@ -118,7 +118,7 @@ func TestRequestsAreTyped(t *testing.T) {
 func TestStructuredBatchReachesTheClient(t *testing.T) {
 	s := testSession(t)
 	lines, _ := fakeClient(t, s, `{"ok":false,"results":[{"ok":true,"tick":1},{"tick":1,"error":"java.lang.IllegalArgumentException: Expected 1 to 9"}]}`)
-	reply, err := s.batch([]string{"wait chat hello there --new", "slot 10"}, nil)
+	reply, err := s.batch([]string{"wait event chat hello there", "slot 10"}, nil)
 	if err != nil || reply["ok"] != false {
 		t.Fatal(reply, err)
 	}
@@ -126,12 +126,38 @@ func TestStructuredBatchReachesTheClient(t *testing.T) {
 	if err := json.Unmarshal([]byte(<-lines), &sent); err != nil {
 		t.Fatal(err)
 	}
-	want := request{V: 2, Op: "batch", Steps: []request{
-		{Op: "wait", Condition: "chat", Value: "hello there", New: true},
+	want := request{V: 3, Op: "batch", Steps: []request{
+		{Op: "wait", Condition: "event", Type: "chat", Value: "hello there"},
 		{Op: "slot", Slot: "10"},
 	}}
 	if !reflect.DeepEqual(sent, want) {
 		t.Errorf("sent %+v", sent)
+	}
+}
+
+func TestWaitSyntax(t *testing.T) {
+	for _, bad := range [][]string{
+		{"wait", "ticks", "5", "--timeout", "10"},
+		{"wait", "ready", "--gone"},
+		{"wait", "frame", "1"},
+		{"wait", "grounded", "--timeout"},
+		{"wait", "screen", "A", "--gone", "--gone"},
+		{"wait", "screen", "A", "--timeout", "1", "--timeout", "2"},
+		{"wait", "item", "--gone"},
+		{"wait", "position", "1", "2", "3", "--since", "4"},
+		{"wait", "event"},
+		{"wait", "event", "chat"},
+		{"wait", "event", "chat", " "},
+		{"wait", "event", "sound"},
+		{"wait", "event", "sound", "a", "b"},
+		{"wait", "event", "entity_add", "minecraft:pig"},
+		{"wait", "chat", "hello"},
+		{"wait", "sound", "minecraft:x"},
+		{"wait", "event", "chat", "hi", "--new"},
+	} {
+		if _, err := parseStep(bad); err == nil {
+			t.Errorf("%q parsed", bad)
+		}
 	}
 }
 
