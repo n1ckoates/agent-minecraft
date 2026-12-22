@@ -133,7 +133,7 @@ public final class EffectLab {
         long window = backend.createWindow("effect lab", 64, 64, hidden);
         var device =
                 backend.createDevice(
-                        "effect lab", 1, new GpuDebugOptions(2, true, false, false, true, true));
+                        "effect lab", 1, new GpuDebugOptions(2, true, false, true, true));
         // The surface is never presented. Creating it is what makes the OpenGL context current. It
         // stays open until the process halts.
         device.createSurface(window, () -> false, false);
