@@ -2,6 +2,14 @@
 
 All notable changes to agent-minecraft. Entries come from the files in `.changeset/` (see [docs/releases.md](docs/releases.md)). Each version targets one Minecraft Java Edition release, named in its GitHub release.
 
+## 0.5.0
+
+### Breaking Changes
+
+#### Target Minecraft 26.4.1
+
+Client control and offline previews now require Minecraft 26.4.1 and Java 25.
+
 ## 0.4.0
 
 ### Breaking Changes
