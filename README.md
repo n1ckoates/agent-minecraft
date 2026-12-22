@@ -15,7 +15,7 @@ A command-line tool that lets coding agents control real Minecraft clients and r
 npm install -g agent-minecraft
 ```
 
-`agent-minecraft` currently targets Minecraft: Java Edition 26.4. On first use, it downloads Minecraft if it isn't already installed.
+`agent-minecraft` currently targets Minecraft: Java Edition 26.4.1. On first use, it downloads Minecraft if it isn't already installed.
 
 The CLI supports macOS and Linux. Install Java 25 for live clients, reading Minecraft saves and structures, pack validation and GPU effects.
 
